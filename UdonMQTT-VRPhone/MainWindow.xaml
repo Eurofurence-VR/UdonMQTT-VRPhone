@@ -1,0 +1,670 @@
+<Window x:Class="VRPhoneGUI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:VRPhoneGUI.Converters"
+        Title="VRPhone Controller"
+        Width="980" Height="860"
+        MinWidth="820" MinHeight="620"
+        Background="{StaticResource BgBrush}"
+        WindowStartupLocation="CenterScreen"
+        Closed="Window_Closed">
+
+    <Window.Resources>
+        <!-- Status card -->
+        <Style x:Key="StatusCard" TargetType="Border">
+            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="10,7"/>
+        </Style>
+        <!-- Counter card -->
+        <Style x:Key="CounterCard" TargetType="Border">
+            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="10,7"/>
+        </Style>
+        <!-- Big accent number -->
+        <Style x:Key="CounterValue" TargetType="TextBlock">
+            <Setter Property="FontSize"   Value="17"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <!-- Small muted label beneath a counter -->
+        <Style x:Key="CounterLabel" TargetType="TextBlock">
+            <Setter Property="FontSize"   Value="11"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Margin"     Value="0,2,0,0"/>
+        </Style>
+        <!-- Error count: red when > 0 -->
+        <conv:ErrorCountBrushConverter x:Key="ErrorCountBrush"/>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══ Header ══════════════════════════════════════════════════════ -->
+        <Border Grid.Row="0"
+                Background="{StaticResource HeaderBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="16,11">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Branding -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="VRPhone" FontSize="18" FontWeight="Bold"/>
+                    <TextBlock Text=" Controller" FontSize="18" FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}"/>
+                </StackPanel>
+
+                <!-- Service control -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
+                             Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
+                    <TextBlock Text="{Binding ServiceStatus}" FontSize="12"
+                               Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" MinWidth="80" Margin="0,0,12,0"/>
+                    <Button Content="&#x25B6;  Start"
+                            Style="{StaticResource StartButton}"
+                            Command="{Binding StartCommand}"
+                            Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisibility}}"
+                            Margin="0,0,6,0"/>
+                    <Button Content="&#x25A0;  Stop"
+                            Style="{StaticResource StopButton}"
+                            Command="{Binding StopCommand}"
+                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══ Tabs ═════════════════════════════════════════════════════════ -->
+        <TabControl Grid.Row="1">
+
+            <!-- ─────────────────────────── Tab: Status ──────────────────── -->
+            <TabItem Header="Status">
+                <Grid Background="{StaticResource BgBrush}" DataContext="{Binding Status}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- ── Metrics panel ── -->
+                    <StackPanel Grid.Row="0" Margin="16,10">
+
+                        <!-- Unavailable banner -->
+                        <Border Background="#2B1624"
+                                BorderBrush="{StaticResource RedBrush}"
+                                BorderThickness="1" CornerRadius="5"
+                                Padding="10,6" Margin="0,0,0,10"
+                                Visibility="{Binding MetricsAvailable, Converter={StaticResource InverseBoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource RedBrush}"
+                                         VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="Metrics unavailable — is the VRPhone service running?"
+                                           Foreground="{StaticResource RedBrush}" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Section label + refresh controls -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="CONNECTION STATUS"
+                                       FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock Text="Auto-refreshes every 2 s"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Button Content="Refresh Now"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="8,3" FontSize="11"
+                                        Command="{Binding RefreshNowCommand}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 6-column status cards -->
+                        <UniformGrid Columns="6" Margin="0,0,0,10">
+
+                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                 Fill="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="MQTT Broker" FontWeight="SemiBold" FontSize="12"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"
+                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                 Fill="{Binding SipRegistered, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="SIP Server" FontWeight="SemiBold" FontSize="12"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SipRegistered, Converter={StaticResource BoolToStatusText}, ConverterParameter='Registered|Unregistered'}"
+                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                 Fill="{Binding AudioDeviceAvailable, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="Audio Device" FontWeight="SemiBold" FontSize="12"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding AudioDeviceAvailable, Converter={StaticResource BoolToStatusText}, ConverterParameter='Available|Unavailable'}"
+                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
+                                                 Fill="{Binding CallActive, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="Call" FontWeight="SemiBold" FontSize="12"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding CallActive, Converter={StaticResource BoolToStatusText}, ConverterParameter='Active|Idle'}"
+                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Call State -->
+                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CallState, Converter={StaticResource Capitalize}}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{Binding CallState, Converter={StaticResource CallStateBrush}}"/>
+                                    <TextBlock Text="Call State" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Uptime -->
+                            <Border Style="{StaticResource StatusCard}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding UptimeSeconds, Converter={StaticResource UptimeConverter}}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Uptime" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </UniformGrid>
+
+                        <!-- STATISTICS label -->
+                        <TextBlock Text="CALL STATISTICS"
+                                   FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,6"/>
+
+                        <!-- 4-column call counters row 1 -->
+                        <UniformGrid Columns="4" Margin="0,0,0,6">
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CallsStarted}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="Calls Started" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CallsEnded}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="Calls Ended" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SipInviteIn}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="SIP Invites In" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SipInviteOut}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="SIP Invites Out" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- 4-column call counters row 2 -->
+                        <UniformGrid Columns="4" Margin="0,0,0,6">
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DtmfSent}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="DTMF Sent" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DtmfReceived}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="DTMF Received" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding MqttPublished}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="MQTT Published" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding MqttReceived}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="MQTT Received" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- 4-column call counters row 3 -->
+                        <UniformGrid Columns="4" Margin="0,0,0,0">
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Errors}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{Binding Errors, Converter={StaticResource ErrorCountBrush}}"/>
+                                    <TextBlock Text="Errors" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding AudioDeviceLost}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="Audio Device Lost" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding MqttConnectionChanges}" Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="MQTT Reconnects" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding LastCallDurationSeconds, Converter={StaticResource UptimeConverter}}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Last Call Duration" Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                    </StackPanel>
+
+                    <!-- ── Log toolbar ── -->
+                    <Border Grid.Row="1"
+                            Background="{StaticResource HeaderBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="0,1,0,1"
+                            Padding="12,7">
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
+                                      VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <Rectangle Width="1" Height="16" Fill="{StaticResource BorderBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <Button Content="Clear"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Padding="10,4" FontSize="12"
+                                    Command="{Binding ClearLogCommand}"
+                                    Margin="0,0,14,0"/>
+                            <TextBlock Text="Live console output (also saved to %LOCALAPPDATA%\VRPhoneCTRL\VRPhoneCTRL_*.log)"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       FontSize="11" FontFamily="Consolas"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── Log lines ── -->
+                    <ScrollViewer Grid.Row="2"
+                                  x:Name="LogScrollViewer"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  Background="#0C1220">
+                        <ItemsControl x:Name="LogItemsControl"
+                                      ItemsSource="{Binding LogLines}"
+                                      Padding="12,8"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}"
+                                               FontFamily="Consolas"
+                                               FontSize="12"
+                                               Foreground="#B8CED4"
+                                               TextWrapping="NoWrap"
+                                               Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                </Grid>
+            </TabItem>
+
+            <!-- ─────────────────────────── Tab: Settings ────────────────── -->
+            <TabItem Header="Settings">
+                <Grid Background="{StaticResource BgBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="20,16" DataContext="{Binding Settings}">
+
+                            <!-- ── MQTT SETTINGS ────────────────────────── -->
+                            <GroupBox Header="MQTT SETTINGS">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Broker Address" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                             Text="{Binding BrokerAddress, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Port" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                             Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Username" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
+                                             Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                    <Label Grid.Row="2" Grid.Column="3" Content="Password" VerticalAlignment="Center"/>
+                                    <PasswordBox Grid.Row="2" Grid.Column="4"
+                                                 x:Name="MqttPasswordBox"
+                                                 PasswordChanged="MqttPasswordBox_PasswordChanged"/>
+
+                                    <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5"
+                                                Orientation="Horizontal">
+                                        <CheckBox Content="Use TLS" IsChecked="{Binding UseTLS}"
+                                                  Margin="0,0,20,0"/>
+                                        <CheckBox Content="Allow Untrusted Cert"
+                                                  IsChecked="{Binding AllowUntrustedCert}"
+                                                  IsEnabled="{Binding UseTLS}"
+                                                  Margin="0,0,20,0"/>
+                                        <CheckBox Content="Ignore Cert Errors"
+                                                  IsChecked="{Binding IgnoreCertErrors}"
+                                                  IsEnabled="{Binding UseTLS}"/>
+                                    </StackPanel>
+
+                                    <Label Grid.Row="6" Grid.Column="0" Content="Base Topic" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="6" Grid.Column="1"
+                                             Text="{Binding IngameBaseTopic, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="MQTT base topic prefix, e.g. udonmqtt/vrphone"/>
+
+                                    <Label Grid.Row="6" Grid.Column="3" Content="Player Name" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="6" Grid.Column="4"
+                                             Text="{Binding PlayerName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Display name used for discovery matching"/>
+
+                                    <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5"
+                                                Orientation="Horizontal">
+                                        <CheckBox Content="Enable Debug Mode (verbose console output)"
+                                                  IsChecked="{Binding DebugMode}"
+                                                  Margin="0,0,20,0"/>
+                                        <CheckBox Content="Auto-start VRPhone service on application launch"
+                                                  IsChecked="{Binding AutoStartOnLaunch}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </GroupBox>
+
+                            <!-- ── SIP SETTINGS ─────────────────────────── -->
+                            <GroupBox Header="SIP SETTINGS">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="SIP Server" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                             Text="{Binding SipServer, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Hostname or IP of your PBX"/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="SIP Port" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                             Text="{Binding SipPort, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="5060 for UDP/TCP, 5061 for TLS"/>
+
+                                    <Label Grid.Row="2" Grid.Column="0" Content="SIP Domain" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
+                                             Text="{Binding SipDomain, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="SIP domain/realm (often same as SIP Server)"/>
+
+                                    <Label Grid.Row="2" Grid.Column="3" Content="Display Name" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="4"
+                                             Text="{Binding SipDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Caller ID name shown to the callee"/>
+
+                                    <Label Grid.Row="4" Grid.Column="0" Content="SIP Username" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                             Text="{Binding SipUsername, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Extension / account number"/>
+
+                                    <Label Grid.Row="4" Grid.Column="3" Content="SIP Password" VerticalAlignment="Center"/>
+                                    <PasswordBox Grid.Row="4" Grid.Column="4"
+                                                 x:Name="SipPasswordBox"
+                                                 PasswordChanged="SipPasswordBox_PasswordChanged"/>
+
+                                    <Label Grid.Row="6" Grid.Column="0" Content="Local Address" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="6" Grid.Column="1"
+                                             Text="{Binding SipLocalAddress, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Local IP to bind SIP socket (0.0.0.0 = all interfaces)"/>
+
+                                    <Label Grid.Row="6" Grid.Column="3" Content="Local Port" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="6" Grid.Column="4"
+                                             Text="{Binding SipLocalPort, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Local SIP listen port (0 = OS-chosen)"/>
+
+                                    <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5"
+                                              Content="Use TLS for SIP signalling"
+                                              IsChecked="{Binding SipUseTls}"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <!-- ── AUDIO ─────────────────────────────────── -->
+                            <GroupBox Header="AUDIO">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Playback Device" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1"
+                                              x:Name="PlaybackDeviceCombo"
+                                              ItemsSource="{Binding PlaybackDeviceOptions}"
+                                              SelectedItem="{Binding AudioPlaybackDevice, Mode=TwoWay}"
+                                              ToolTip="Select a playback device, or leave on (default) to use the Windows default."/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Recording Device" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="4"
+                                              x:Name="RecordingDeviceCombo"
+                                              ItemsSource="{Binding RecordingDeviceOptions}"
+                                              SelectedItem="{Binding AudioRecordingDevice, Mode=TwoWay}"
+                                              ToolTip="Select a recording device, or leave on (default) to use the Windows default."/>
+
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Ringing File" VerticalAlignment="Center"/>
+                                    <Grid Grid.Row="2" Grid.Column="1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding RingingFile, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="WAV/MP3 played in a loop while outgoing call is ringing (180). Leave empty to disable."/>
+                                        <Button Grid.Column="1" Content="…"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="10,7" Margin="4,0,0,0"
+                                                Click="BrowseRingingFile_Click"/>
+                                    </Grid>
+
+                                    <Label Grid.Row="2" Grid.Column="3" Content="Ringtone File" VerticalAlignment="Center"/>
+                                    <Grid Grid.Row="2" Grid.Column="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding RingtoneFile, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="WAV/MP3 played in a loop for incoming calls. Leave empty to disable."/>
+                                        <Button Grid.Column="1" Content="…"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="10,7" Margin="4,0,0,0"
+                                                Click="BrowseRingtoneFile_Click"/>
+                                    </Grid>
+
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Hangup Sound File" VerticalAlignment="Center"/>
+                                    <Grid Grid.Row="4" Grid.Column="1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding HangupFile, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="WAV/MP3 played once when a call ends. Leave empty to disable."/>
+                                        <Button Grid.Column="1" Content="…"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="10,7" Margin="4,0,0,0"
+                                                Click="BrowseHangupFile_Click"/>
+                                    </Grid>
+
+                                    <Label Grid.Row="4" Grid.Column="3" Content="Sound Volume" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="4"
+                                             Text="{Binding SoundVolume, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Volume for all sound files: 0.0 (silent) to 1.0 (full)"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <!-- ── MONITORING ───────────────────────────── -->
+                            <GroupBox Header="MONITORING">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Metrics Host" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                             Text="{Binding PrometheusMetricsHost, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Hostname for the Prometheus /metrics HTTP endpoint"/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Metrics Port" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                             Text="{Binding PrometheusMetricsPort, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Port for the Prometheus /metrics HTTP endpoint"/>
+                                </Grid>
+                            </GroupBox>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ── Action bar ─────────────────────────────────────── -->
+                    <Border Grid.Row="1"
+                            Background="{StaticResource HeaderBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="20,10">
+                        <Grid DataContext="{Binding Settings}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
+                                         Fill="{StaticResource WarningBrush}"
+                                         Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
+                                         ToolTip="{Binding ChangedSummary}"/>
+                                <TextBlock FontSize="12" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                           Margin="0,0,10,0"
+                                           Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
+                                           Text="{Binding UnsavedCount, StringFormat={}{0} unsaved}"/>
+                                <TextBlock Text="{Binding StatusMessage}" FontSize="12"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Reset Defaults"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding ResetDefaultsCommand}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Reload from Disk"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding ReloadCommand}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Save"
+                                        Command="{Binding SaveCommand}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+        </TabControl>
+    </Grid>
+</Window>
