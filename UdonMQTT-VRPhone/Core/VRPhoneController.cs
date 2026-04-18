@@ -1481,6 +1481,10 @@ namespace VRPhoneController
                     ResetState();
                     return;
 
+                case "heartbeat":
+                    await PublishJson(stateTopic, new { state = "heartbeat", number = "" }).ConfigureAwait(false);
+                    return;
+
                 default:
                     throw new ArgumentException($"Unknown command '{cmd.Command}'.");
             }
