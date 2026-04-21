@@ -357,6 +357,152 @@
                 </Grid>
             </TabItem>
 
+            <!-- ─────────────────────────── Tab: Phonebook ──────────────── -->
+            <TabItem Header="Phonebook">
+                <Grid Background="{StaticResource BgBrush}" DataContext="{Binding Phonebook}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="20,16">
+
+                            <GroupBox Header="PHONEBOOK">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Header row -->
+                                    <Label Grid.Row="0" Grid.Column="0" Content="#"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Content="Name"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Number"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
+
+                                    <!-- Slot 1 -->
+                                    <Label Grid.Row="2"  Grid.Column="0" Content="1" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Entries[0].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Entries[0].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 2 -->
+                                    <Label Grid.Row="4"  Grid.Column="0" Content="2" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Entries[1].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Entries[1].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 3 -->
+                                    <Label Grid.Row="6"  Grid.Column="0" Content="3" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Entries[2].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="6" Grid.Column="3" Text="{Binding Entries[2].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 4 -->
+                                    <Label Grid.Row="8"  Grid.Column="0" Content="4" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Entries[3].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="8" Grid.Column="3" Text="{Binding Entries[3].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 5 -->
+                                    <Label Grid.Row="10" Grid.Column="0" Content="5" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="10" Grid.Column="1" Text="{Binding Entries[4].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="10" Grid.Column="3" Text="{Binding Entries[4].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 6 -->
+                                    <Label Grid.Row="12" Grid.Column="0" Content="6" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="12" Grid.Column="1" Text="{Binding Entries[5].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="12" Grid.Column="3" Text="{Binding Entries[5].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 7 -->
+                                    <Label Grid.Row="14" Grid.Column="0" Content="7" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="14" Grid.Column="1" Text="{Binding Entries[6].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="14" Grid.Column="3" Text="{Binding Entries[6].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 8 -->
+                                    <Label Grid.Row="16" Grid.Column="0" Content="8" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="16" Grid.Column="1" Text="{Binding Entries[7].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="16" Grid.Column="3" Text="{Binding Entries[7].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 9 -->
+                                    <Label Grid.Row="18" Grid.Column="0" Content="9" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="18" Grid.Column="1" Text="{Binding Entries[8].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="18" Grid.Column="3" Text="{Binding Entries[8].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+
+                                    <!-- Slot 10 -->
+                                    <Label Grid.Row="20" Grid.Column="0" Content="10" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBox Grid.Row="20" Grid.Column="1" Text="{Binding Entries[9].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                    <TextBox Grid.Row="20" Grid.Column="3" Text="{Binding Entries[9].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <TextBlock Margin="4,10,4,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       Text="Phonebook is published to the state topic whenever the ingame prop sends the 'phonebook' command. Save takes effect immediately without restarting the service."/>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ── Action bar ─────────────────────────────────────── -->
+                    <Border Grid.Row="1"
+                            Background="{StaticResource HeaderBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="20,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
+                                         Fill="{StaticResource WarningBrush}"
+                                         Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock FontSize="12" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                           Margin="0,0,10,0"
+                                           Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
+                                           Text="Unsaved changes"/>
+                                <TextBlock Text="{Binding StatusMessage}" FontSize="12"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Reload from Disk"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding ReloadCommand}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Save"
+                                        Command="{Binding SaveCommand}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
             <!-- ─────────────────────────── Tab: Settings ────────────────── -->
             <TabItem Header="Settings">
                 <Grid Background="{StaticResource BgBrush}">

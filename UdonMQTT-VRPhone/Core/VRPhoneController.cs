@@ -28,6 +28,7 @@ namespace VRPhoneController
 
         private readonly bool debugMode;
         private readonly Config config;
+        private readonly string _configFilePath;
 
         private static readonly JsonSerializerOptions JsonNoNullOptions = new JsonSerializerOptions
         {
@@ -49,8 +50,8 @@ namespace VRPhoneController
         private long _lastEndedTicks = 0;
 
         private string? activeCallNumber;
-        private DTMFGenerator? dtmfGenerator;
-        private SoundPlayer? soundPlayer;
+        private readonly DTMFGenerator dtmfGenerator;
+        private readonly SoundPlayer soundPlayer;
 
         private volatile string? _currentLoop; // "dial", "ringing", "incoming" (optional)
         private volatile bool _earlyMediaActive = false;
@@ -91,6 +92,7 @@ namespace VRPhoneController
         private DateTime _lastHangupCmdUtc = DateTime.MinValue;
 
         private CancellationTokenSource? _idleDelayCts;
+        private volatile bool _intentionalDisconnect;
 
         // ---- Status state
         public ConcurrentDictionary<string, VRPhoneState> Calls { get; } =
@@ -118,12 +120,13 @@ namespace VRPhoneController
         private readonly int _resolvedPlaybackIndex;
         private readonly int _resolvedRecordingIndex;
 
-        public VRPhoneManager(Config config)
+        public VRPhoneManager(Config config, string configFilePath)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
 
             debugMode = config.DebugMode;
             this.config = config;
+            _configFilePath = configFilePath;
 
             // Resolve device names to WaveOut/WaveIn indices
             _resolvedPlaybackIndex = AudioDeviceHelper.ResolvePlaybackIndex(config.AudioPlaybackDevice);
@@ -193,6 +196,8 @@ namespace VRPhoneController
 
             mqttClient.DisconnectedAsync += async e =>
             {
+                if (_intentionalDisconnect) return;
+
                 Console.WriteLine("Disconnected from MQTT broker. Retrying...");
                 PrometheusMetricsNet.IncrementMqttConnectionChange();
                 PrometheusMetricsNet.SetMqttConnected(false);
@@ -203,7 +208,7 @@ namespace VRPhoneController
                 int delayMs = 1000;
                 const int maxDelayMs = 30_000;
 
-                while (!mqttClient.IsConnected)
+                while (!mqttClient.IsConnected && !_intentionalDisconnect)
                 {
                     await Task.Delay(delayMs);
                     Console.WriteLine($"MQTT reconnect attempt (backoff {delayMs}ms)...");
@@ -417,7 +422,7 @@ namespace VRPhoneController
                         _activeOutgoingAttemptId = 0;
                         Interlocked.Exchange(ref _endedOutgoingAttemptId, 0);
 
-                        soundPlayer?.StartLoop(config.RingtoneFile, config.SoundVolume);
+                        soundPlayer.StartLoop(config.RingtoneFile, config.SoundVolume);
                         _currentLoop = "incoming";
 
                         EmitEvent(new VRPhoneEvent
@@ -514,7 +519,7 @@ namespace VRPhoneController
                     _earlyMediaActive = true;
 
                     if (debugMode) Console.WriteLine($"Early media: {(int)resp.Status} {resp.ReasonPhrase} (stopping local ringback)");
-                    soundPlayer?.StopLoop();
+                    soundPlayer.StopLoop();
                     _currentLoop = null;
 
                     return;
@@ -525,7 +530,7 @@ namespace VRPhoneController
                 {
                     _earlyMediaActive = false;
 
-                    soundPlayer?.StartLoop(config.RingingFile, config.SoundVolume);
+                    soundPlayer.StartLoop(config.RingingFile, config.SoundVolume);
                     _currentLoop = "ringing";
 
                     if (debugMode) Console.WriteLine($"Call ringing: {(int)resp.Status} {resp.ReasonPhrase}");
@@ -561,7 +566,7 @@ namespace VRPhoneController
             userAgent.ClientCallAnswered += (uac, resp) =>
             {
                 Console.WriteLine($"INVITE ANSWERED {(int)resp.Status} {resp.ReasonPhrase}");
-                soundPlayer?.StopLoop();
+                soundPlayer.StopLoop();
                 _currentLoop = null;
                 _earlyMediaActive = false;
                 _outgoingAnswered = true;
@@ -677,6 +682,7 @@ namespace VRPhoneController
 
         public async Task DisconnectAsync()
         {
+            _intentionalDisconnect = true;
             try { await mqttClient.DisconnectAsync(); }
             catch (Exception ex) { Console.WriteLine($"Failed to disconnect (MQTT): {ex.Message}"); }
 
@@ -684,10 +690,8 @@ namespace VRPhoneController
             try { regUserAgent?.Stop(); } catch { /* ignore */ }
             try { sipTransport.Shutdown(); } catch { /* ignore */ }
             try { (sipTransport as IDisposable)?.Dispose(); } catch { /* ignore */ }
-            try { dtmfGenerator?.Dispose(); } catch { }
-            dtmfGenerator = null;
-            try { soundPlayer?.Dispose(); } catch { }
-            soundPlayer = null;
+            try { dtmfGenerator.Dispose(); } catch { }
+            try { soundPlayer.Dispose(); } catch { }
             try { (audioEncoder as IDisposable)?.Dispose(); } catch { }
             try { _audioMonitor?.Dispose(); } catch { }
             _audioMonitor = null;
@@ -916,39 +920,15 @@ namespace VRPhoneController
                     ResetDtmfGenerator("local dtmf preempt (early media)");
                 }
 
-                dtmfGenerator?.EnqueueDigit(digit, toneMs: toneMs, gapMs: gapMs);
+                dtmfGenerator.EnqueueDigit(digit, toneMs: toneMs, gapMs: gapMs);
             }
         }
         private void ResetDtmfGenerator(string reason)
         {
-            try
-            {
-                if (debugMode)
-                    Console.WriteLine($"[DTMF] Resetting generator (reason: {reason})");
+            if (debugMode)
+                Console.WriteLine($"[DTMF] Resetting generator (reason: {reason})");
 
-                try
-                {
-                    dtmfGenerator?.Dispose();
-                    if (debugMode)
-                        Console.WriteLine("[DTMF] Previous generator disposed.");
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[DTMF] Dispose failed: {ex.Message}");
-                }
-
-                dtmfGenerator = new DTMFGenerator(_resolvedPlaybackIndex);
-
-                if (debugMode)
-                {
-                    Console.WriteLine($"[DTMF] Reinitialized on playback device index {_resolvedPlaybackIndex}");
-                    Console.WriteLine($"[DTMF] Device name: {AudioDeviceHelper.GetPlaybackName(_resolvedPlaybackIndex)}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DTMF] *** FAILED TO INITIALIZE *** {ex}");
-            }
+            dtmfGenerator.Reset();
         }
 
         private void StartOutgoingCallBackground(string number)
@@ -1180,7 +1160,7 @@ namespace VRPhoneController
             // Hard reset: stop audio, tear down SIP state, clear cached call info, cleanup media.
             try
             {
-                soundPlayer?.StopLoop();
+                soundPlayer.StopLoop();
                 _currentLoop = null;
             }
             catch { /* ignore */ }
@@ -1253,7 +1233,7 @@ namespace VRPhoneController
                     if (debugMode) Console.WriteLine($"[SIP] Forcing SIP offline (reason: {reason})");
 
                     // Stop any local audio immediately.
-                    try { soundPlayer?.StopLoop(); } catch { /* ignore */ }
+                    try { soundPlayer.StopLoop(); } catch { /* ignore */ }
                     _currentLoop = null;
 
                     // Reject any pending incoming call.
@@ -1359,9 +1339,9 @@ namespace VRPhoneController
                 Number = endedNumber
             });
 
-            soundPlayer?.StopLoop();
+            soundPlayer.StopLoop();
             _currentLoop = null;
-            soundPlayer?.PlayOnce(config.HangupFile, config.SoundVolume);
+            soundPlayer.PlayOnce(config.HangupFile, config.SoundVolume);
 
             _hangupBlockedUntilUtc = DateTime.MinValue;
             activeCallNumber = null;
@@ -1421,7 +1401,7 @@ namespace VRPhoneController
 
         private async Task Execute(VRPhoneCMD cmd, CancellationToken ct)
         {
-            var c = cmd.Command.Trim();
+            var c = cmd.Command.Trim().ToLower();
 
             switch (c)
             {
@@ -1445,14 +1425,10 @@ namespace VRPhoneController
                     StartOutgoingCallBackground(cmd.Number!);
                     return;
 
-                case "hangupAll":
                 case "hangup":
                 case "end":
+                case "reject":
                     HangupActive();
-                    return;
-
-                case "hangupIncoming":
-                    RejectPendingIncoming();
                     return;
 
                 case "answer":
@@ -1481,8 +1457,22 @@ namespace VRPhoneController
                     ResetState();
                     return;
 
+                case "startconference":
+                    if (string.IsNullOrWhiteSpace(cmd.Number))
+                        throw new ArgumentException("Missing 'number' for command 'startconference'.");
+                    if (string.IsNullOrWhiteSpace(config.ConferenceRoom))
+                        throw new InvalidOperationException("ConferenceRoom is not configured.");
+                    if (!IsCallSessionActive)
+                        throw new InvalidOperationException("No active call to conference.");
+                    await StartConference(cmd.Number!, ct).ConfigureAwait(false);
+                    return;
+
                 case "heartbeat":
                     await PublishJson(stateTopic, new { state = "heartbeat", number = "" }).ConfigureAwait(false);
+                    return;
+
+                case "phonebook_data":
+                    await PublishPhonebook().ConfigureAwait(false);
                     return;
 
                 default:
@@ -1621,7 +1611,7 @@ namespace VRPhoneController
             _hangupBlockedUntilUtc = DateTime.UtcNow + _minHangupDelay;
             if (debugMode) Console.WriteLine($"[CALL] Hangup locked until {_hangupBlockedUntilUtc:O} (answered)");
 
-            soundPlayer?.StopLoop();
+            soundPlayer.StopLoop();
             _currentLoop = null;
 
             if (userAgent.IsCallActive)
@@ -1680,7 +1670,7 @@ namespace VRPhoneController
             // Stop ringtone loop if it was our incoming ringtone.
             try
             {
-                soundPlayer?.StopLoop();
+                soundPlayer.StopLoop();
                 _currentLoop = null;
             }
             catch { /* ignore */ }
@@ -1799,6 +1789,36 @@ namespace VRPhoneController
                 EventName = "transfer",
                 Number = numberOrUri
             });
+        }
+
+        private async Task StartConference(string participantNumber, CancellationToken ct)
+        {
+            var confRoom = config.ConferenceRoom;
+            var invitePrefix = string.IsNullOrWhiteSpace(config.ConferenceInviteExtension)
+                ? "*confstart" : config.ConferenceInviteExtension;
+
+            // Step 1: blind-transfer the active party into the conference room.
+            // BlindTransfer sends REFER and awaits the 202 + NOTIFY; after it returns
+            // the remote leg is headed to the ConfBridge and our dialog is ending.
+            await BlindTransfer(confRoom, ct).ConfigureAwait(false);
+
+            // Step 2: wait for SIPSorcery to finish tearing down the dialog and for
+            // OnCallHungup / CleanupActiveSession to run before we place a new call.
+            await Task.Delay(1000, ct).ConfigureAwait(false);
+
+            // Belt-and-suspenders: ensure media session is clear.
+            CleanupActiveSession();
+
+            ct.ThrowIfCancellationRequested();
+
+            // Step 3: dial the "join + invite" extension.
+            // Asterisk puts us into the ConfBridge room AND originates a call to participantNumber.
+            // e.g. "*confstart*9000*15551234567"
+            var dest = $"{invitePrefix}*{confRoom}*{participantNumber}";
+            if (debugMode) Console.WriteLine($"[CONF] Dialing join+invite extension: {dest}");
+
+            _outgoingAttemptInFlight = true;
+            StartOutgoingCallBackground(dest);
         }
 
         private async Task SendDtmfDigits(string digits, CancellationToken ct)
@@ -2026,7 +2046,20 @@ namespace VRPhoneController
             OnCommandError?.Invoke(cmd?.Command ?? "unknown", error);
         }
 
-        private async Task PublishJson(string topic, object obj)
+        private async Task PublishPhonebook()
+        {
+            var freshConfig = Config.LoadOrCreateConfig(_configFilePath);
+            var entries = freshConfig.PhonebookEntries ?? new List<PhonebookEntry>();
+
+            var message = string.Join("\n", entries
+                .Where(e => !string.IsNullOrWhiteSpace(e.Name) || !string.IsNullOrWhiteSpace(e.Number))
+                .Select(e => $"{e.Name}\t{e.Number}"));
+
+            await PublishJson(stateTopic, new { state = "phonebook_data", number = "", message }).ConfigureAwait(false);
+            Console.WriteLine($"[PHONEBOOK] Published {entries.Count} entries.");
+        }
+
+        private async Task PublishJson(string topic, object obj, bool retain = false)
         {
             if (!mqttClient.IsConnected) return;
 
@@ -2036,6 +2069,7 @@ namespace VRPhoneController
                 var msg = new MqttApplicationMessageBuilder()
                     .WithTopic(topic)
                     .WithPayload(payload)
+                    .WithRetainFlag(retain)
                     .Build();
 
                 await mqttClient.PublishAsync(msg).ConfigureAwait(false);
@@ -2093,16 +2127,15 @@ namespace VRPhoneController
         /// </summary>
         private void AttemptFullAudioRecovery()
         {
-            // 1. DTMF generator — dispose old, create fresh
+            // 1. DTMF generator — flush buffer and release device so it reopens on next use
             ResetDtmfGenerator("device recovered");
 
-            // 2. SoundPlayer — recreate and re-start the loop that was active (if any)
+            // 2. SoundPlayer — stop any active loop and re-start it on the reopened device
             try
             {
-                var loopKind = _currentLoop;  // snapshot volatile before dispose
+                var loopKind = _currentLoop;  // snapshot volatile before stop
 
-                try { soundPlayer?.Dispose(); } catch { }
-                soundPlayer = new SoundPlayer(_resolvedPlaybackIndex);
+                soundPlayer.StopAll();
 
                 if (!string.IsNullOrWhiteSpace(loopKind))
                 {

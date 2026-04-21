@@ -76,7 +76,7 @@ namespace VRPhoneGUI.Services
             VRPhoneController.PrometheusMetricsNet.StartServer(config);
 
             // ---- VRPhone Manager ----
-            _manager = new VRPhoneController.VRPhoneManager(config);
+            _manager = new VRPhoneController.VRPhoneManager(config, ConfigService.ConfigFilePath);
             await _manager.ConnectAsync().ConfigureAwait(false);
 
             IsRunning = true;

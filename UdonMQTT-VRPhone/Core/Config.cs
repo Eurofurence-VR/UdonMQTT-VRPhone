@@ -3,6 +3,12 @@ using System.Text.Json;
 
 namespace VRPhoneController
 {
+    public class PhonebookEntry
+    {
+        public string Name   { get; set; } = "";
+        public string Number { get; set; } = "";
+    }
+
     public class Config
     {
         public string? BrokerAddress { get; set; }
@@ -44,6 +50,13 @@ namespace VRPhoneController
         public int PrometheusMetricsPort { get; set; }
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
+
+        // ---- Conference (ConfBridge via FreePBX)
+        public string ConferenceRoom { get; set; } = "";             // ConfBridge extension, e.g. "9000"
+        public string ConferenceInviteExtension { get; set; } = ""; // dial prefix, e.g. "*confstart"
+
+        // ---- Phonebook
+        public List<PhonebookEntry> PhonebookEntries { get; set; } = new();
 
         /// <summary>
         /// Central place for all default values.
@@ -91,7 +104,14 @@ namespace VRPhoneController
 
                 // ---- Debug
                 DebugMode = false,
-                AutoStartOnLaunch = false
+                AutoStartOnLaunch = false,
+
+                // ---- Conference
+                ConferenceRoom = "4444",
+                ConferenceInviteExtension = "*confstart",
+
+                // ---- Phonebook
+                PhonebookEntries = new List<PhonebookEntry>()
             };
         }
 
@@ -243,6 +263,12 @@ namespace VRPhoneController
                 changed = true;
             }
 
+            if (config.PhonebookEntries == null)
+            {
+                config.PhonebookEntries = new List<PhonebookEntry>();
+                changed = true;
+            }
+
             if (changed)
             {
                 SaveConfig(config, configFilePath);
@@ -311,6 +337,13 @@ namespace VRPhoneController
             TryRead(root, "PrometheusMetricsPort", e => config.PrometheusMetricsPort = e.GetInt32());
             TryRead(root, "DebugMode", e => config.DebugMode = e.GetBoolean());
             TryRead(root, "AutoStartOnLaunch", e => config.AutoStartOnLaunch = e.GetBoolean());
+            TryRead(root, "ConferenceRoom", e => config.ConferenceRoom = e.GetString() ?? config.ConferenceRoom);
+            TryRead(root, "ConferenceInviteExtension", e => config.ConferenceInviteExtension = e.GetString() ?? config.ConferenceInviteExtension);
+            TryRead(root, "PhonebookEntries", e =>
+            {
+                var entries = JsonSerializer.Deserialize<List<PhonebookEntry>>(e.GetRawText());
+                if (entries != null) config.PhonebookEntries = entries;
+            });
 
             return config;
         }

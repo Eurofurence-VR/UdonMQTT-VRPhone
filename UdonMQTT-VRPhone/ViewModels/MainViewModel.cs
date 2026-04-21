@@ -8,8 +8,9 @@ namespace VRPhoneGUI.ViewModels
         private readonly ConfigService  _configService;
         private readonly VRPhoneService _service;
 
-        public SettingsViewModel Settings { get; }
-        public StatusViewModel   Status   { get; }
+        public SettingsViewModel  Settings  { get; }
+        public StatusViewModel    Status    { get; }
+        public PhonebookViewModel Phonebook { get; }
 
         // ── Service control ───────────────────────────────────────────────────
         private bool _isRunning;
@@ -41,6 +42,7 @@ namespace VRPhoneGUI.ViewModels
         {
             _configService = new ConfigService();
             Settings       = new SettingsViewModel(_configService);
+            Phonebook      = new PhonebookViewModel(_configService);
             var config     = Settings.GetConfig();
 
             Status = new StatusViewModel(

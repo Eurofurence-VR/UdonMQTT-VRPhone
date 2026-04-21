@@ -92,6 +92,12 @@ namespace VRPhoneController
         public void StopAll()
         {
             StopLoop();
+
+            while (_oneShots.TryTake(out var wo))
+            {
+                try { wo.Stop(); } catch { }
+                try { wo.Dispose(); } catch { }
+            }
         }
 
         private void StopLoop_NoLock()
@@ -110,13 +116,6 @@ namespace VRPhoneController
         public void Dispose()
         {
             StopAll();
-
-            // Drain and dispose any remaining one-shot players
-            while (_oneShots.TryTake(out var wo))
-            {
-                try { wo.Stop(); } catch { }
-                try { wo.Dispose(); } catch { }
-            }
         }
 
         /// <summary>Wraps a stream and loops it forever.</summary>

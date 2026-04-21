@@ -46,7 +46,7 @@ namespace VRPhoneController
             {
                 if (_disposed) return;
 
-                EnsureDeviceOpen();
+                OpenAudioPlaybackDevice();
                 if (_buffer == null) return; // device open failed
 
                 var tone = GenerateDtmfPcm16(f1, f2, toneMs);
@@ -72,7 +72,7 @@ namespace VRPhoneController
         /// <summary>
         /// Opens the WaveOut device if not already playing. Must be called under <see cref="_lock"/>.
         /// </summary>
-        private void EnsureDeviceOpen()
+        private void OpenAudioPlaybackDevice()
         {
             if (_output?.PlaybackState == PlaybackState.Playing)
                 return;
@@ -222,6 +222,19 @@ namespace VRPhoneController
 
             static bool Set(double low, double high, out double l, out double h)
             { l = low; h = high; return true; }
+        }
+
+        /// <summary>
+        /// Stops current playback and clears the buffer so the next digit starts fresh.
+        /// Does not dispose the generator; it can be reused immediately.
+        /// </summary>
+        public void Reset()
+        {
+            lock (_lock)
+            {
+                if (_disposed) return;
+                CloseDeviceCore();
+            }
         }
 
         public void Dispose()
