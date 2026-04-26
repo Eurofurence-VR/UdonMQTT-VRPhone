@@ -25,6 +25,8 @@ namespace VRPhoneGUI.ViewModels
         private const int SlotCount = 10;
 
         private readonly ConfigService _configService;
+        private readonly Func<Task>? _sendPhonebook;
+        private readonly Func<bool> _isServiceRunning;
 
         private bool _hasUnsavedChanges;
         public bool HasUnsavedChanges
@@ -42,20 +44,24 @@ namespace VRPhoneGUI.ViewModels
 
         public ObservableCollection<PhonebookEntryViewModel> Entries { get; } = new();
 
-        public RelayCommand SaveCommand   { get; }
-        public RelayCommand ReloadCommand { get; }
+        public RelayCommand SaveCommand          { get; }
+        public RelayCommand ReloadCommand        { get; }
+        public RelayCommand SendPhonebookCommand { get; }
 
-        public PhonebookViewModel(ConfigService configService)
+        public PhonebookViewModel(ConfigService configService, Func<Task>? sendPhonebook = null, Func<bool>? isServiceRunning = null)
         {
-            _configService = configService;
+            _configService    = configService;
+            _sendPhonebook    = sendPhonebook;
+            _isServiceRunning = isServiceRunning ?? (() => false);
 
             for (int i = 0; i < SlotCount; i++)
                 Entries.Add(new PhonebookEntryViewModel(i + 1, MarkDirty));
 
             LoadEntries(_configService.LoadConfig());
 
-            SaveCommand   = new RelayCommand(Save);
-            ReloadCommand = new RelayCommand(Reload);
+            SaveCommand          = new RelayCommand(Save);
+            ReloadCommand        = new RelayCommand(Reload);
+            SendPhonebookCommand = new RelayCommand(SendPhonebook, () => _isServiceRunning() && _sendPhonebook != null);
         }
 
         private void MarkDirty()
@@ -91,6 +97,24 @@ namespace VRPhoneGUI.ViewModels
             LoadEntries(_configService.LoadConfig());
             HasUnsavedChanges = false;
             StatusMessage     = "Phonebook reloaded from disk.";
+        }
+
+        private void SendPhonebook()
+        {
+            if (_sendPhonebook == null) return;
+            StatusMessage = "Sending…";
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await _sendPhonebook().ConfigureAwait(false);
+                    StatusMessage = "Phonebook sent.";
+                }
+                catch (Exception ex)
+                {
+                    StatusMessage = $"Send failed: {ex.Message}";
+                }
+            });
         }
     }
 }

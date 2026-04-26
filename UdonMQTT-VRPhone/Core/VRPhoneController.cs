@@ -72,6 +72,9 @@ namespace VRPhoneController
         private System.Threading.Timer? _discoveryWatchdog;
         private readonly object _discoveryLock = new object();
 
+        private System.Threading.Timer? _phonebookPublishTimer;
+        private readonly TimeSpan _phonebookPublishInterval;
+
         // ---- Anti-spam / timeout
         private readonly TimeSpan _outgoingCallTimeout = TimeSpan.FromSeconds(25); // "no answer" timeout
         private readonly TimeSpan _outgoingCooldown = TimeSpan.FromSeconds(3);     // block new call attempts for X sec
@@ -127,6 +130,7 @@ namespace VRPhoneController
             debugMode = config.DebugMode;
             this.config = config;
             _configFilePath = configFilePath;
+            _phonebookPublishInterval = TimeSpan.FromSeconds(Math.Max(10, config.PhonebookPublishIntervalSeconds));
 
             // Resolve device names to WaveOut/WaveIn indices
             _resolvedPlaybackIndex = AudioDeviceHelper.ResolvePlaybackIndex(config.AudioPlaybackDevice);
@@ -190,6 +194,7 @@ namespace VRPhoneController
                 PrometheusMetricsNet.SetMqttConnected(true);
 
                 _mqttOnline = true;
+                ScheduleNextPhonebookPublish();
 
                 await Task.CompletedTask;
             };
@@ -203,6 +208,7 @@ namespace VRPhoneController
                 PrometheusMetricsNet.SetMqttConnected(false);
 
                 _mqttOnline = false;
+                StopPhonebookTimer();
                 ForceSipOffline("MQTT disconnected");
 
                 int delayMs = 1000;
@@ -218,6 +224,7 @@ namespace VRPhoneController
                     {
                         Console.WriteLine("Reconnected to MQTT broker.");
                         await SubscribeAll();
+                        ScheduleNextPhonebookPublish();
                         break;
                     }
 
@@ -687,6 +694,7 @@ namespace VRPhoneController
             catch (Exception ex) { Console.WriteLine($"Failed to disconnect (MQTT): {ex.Message}"); }
 
             CancelIdleDelay();
+            StopPhonebookTimer();
             try { regUserAgent?.Stop(); } catch { /* ignore */ }
             try { sipTransport.Shutdown(); } catch { /* ignore */ }
             try { (sipTransport as IDisposable)?.Dispose(); } catch { /* ignore */ }
@@ -901,6 +909,10 @@ namespace VRPhoneController
                     EventName = "reset",
                     Number = "_"
                 });
+
+                // Push phonebook to the newly discovered phone immediately
+                await PublishPhonebook().ConfigureAwait(false);
+                ScheduleNextPhonebookPublish();
             }
             catch (Exception ex)
             {
@@ -2057,6 +2069,36 @@ namespace VRPhoneController
 
             await PublishJson(stateTopic, new { state = "phonebook_data", number = "", message }).ConfigureAwait(false);
             Console.WriteLine($"[PHONEBOOK] Published {entries.Count} entries.");
+        }
+
+        public async Task TriggerPhonebookPublishAsync()
+        {
+            await PublishPhonebook().ConfigureAwait(false);
+            ScheduleNextPhonebookPublish();
+        }
+
+        private void ScheduleNextPhonebookPublish()
+        {
+            var timer = _phonebookPublishTimer;
+            if (timer != null)
+            {
+                try { timer.Change(_phonebookPublishInterval, Timeout.InfiniteTimeSpan); return; }
+                catch (ObjectDisposedException) { }
+            }
+            _phonebookPublishTimer = new System.Threading.Timer(OnPhonebookTimerElapsed, null, _phonebookPublishInterval, Timeout.InfiniteTimeSpan);
+        }
+
+        private void StopPhonebookTimer()
+        {
+            try { _phonebookPublishTimer?.Dispose(); } catch { }
+            _phonebookPublishTimer = null;
+        }
+
+        private void OnPhonebookTimerElapsed(object? state)
+        {
+            if (!_mqttOnline) return;
+            _ = PublishPhonebook();
+            ScheduleNextPhonebookPublish();
         }
 
         private async Task PublishJson(string topic, object obj, bool retain = false)

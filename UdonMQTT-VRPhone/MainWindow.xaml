@@ -461,7 +461,7 @@
                             </GroupBox>
 
                             <TextBlock Margin="4,10,4,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                       Text="Phonebook is published to the state topic whenever the ingame prop sends the 'phonebook' command. Save takes effect immediately without restarting the service."/>
+                                       Text="Phonebook is published when a phone is discovered, periodically on the configured interval, and whenever the ingame prop sends the 'phonebook_data' command. Save takes effect immediately without restarting the service."/>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -491,6 +491,11 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Send Phonebook Now"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding SendPhonebookCommand}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Immediately publish the phonebook to the state topic"/>
                                 <Button Content="Reload from Disk"
                                         Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ReloadCommand}"
@@ -762,6 +767,27 @@
                                     <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding PrometheusMetricsPort, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Port for the Prometheus /metrics HTTP endpoint"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <!-- ── PHONEBOOK ─────────────────────────────── -->
+                            <GroupBox Header="PHONEBOOK">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Publish Interval (s)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                             Text="{Binding PhonebookPublishIntervalSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="How often the phonebook is automatically re-published to the state topic (seconds, minimum 10)"/>
                                 </Grid>
                             </GroupBox>
 

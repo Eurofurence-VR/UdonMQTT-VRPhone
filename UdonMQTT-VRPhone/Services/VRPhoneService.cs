@@ -99,6 +99,9 @@ namespace VRPhoneGUI.Services
             Stopped?.Invoke(this, EventArgs.Empty);
         }
 
+        public Task TriggerPhonebookPublishAsync()
+            => _manager?.TriggerPhonebookPublishAsync() ?? Task.CompletedTask;
+
         public void Dispose()
         {
             if (IsRunning)

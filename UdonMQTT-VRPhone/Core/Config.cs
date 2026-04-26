@@ -57,6 +57,7 @@ namespace VRPhoneController
 
         // ---- Phonebook
         public List<PhonebookEntry> PhonebookEntries { get; set; } = new();
+        public int PhonebookPublishIntervalSeconds { get; set; } = 120;
 
         /// <summary>
         /// Central place for all default values.
@@ -111,7 +112,8 @@ namespace VRPhoneController
                 ConferenceInviteExtension = "*confstart",
 
                 // ---- Phonebook
-                PhonebookEntries = new List<PhonebookEntry>()
+                PhonebookEntries = new List<PhonebookEntry>(),
+                PhonebookPublishIntervalSeconds = 120
             };
         }
 
@@ -269,6 +271,12 @@ namespace VRPhoneController
                 changed = true;
             }
 
+            if (config.PhonebookPublishIntervalSeconds <= 0)
+            {
+                config.PhonebookPublishIntervalSeconds = defaultConfig.PhonebookPublishIntervalSeconds;
+                changed = true;
+            }
+
             if (changed)
             {
                 SaveConfig(config, configFilePath);
@@ -344,6 +352,7 @@ namespace VRPhoneController
                 var entries = JsonSerializer.Deserialize<List<PhonebookEntry>>(e.GetRawText());
                 if (entries != null) config.PhonebookEntries = entries;
             });
+            TryRead(root, "PhonebookPublishIntervalSeconds", e => config.PhonebookPublishIntervalSeconds = e.GetInt32());
 
             return config;
         }

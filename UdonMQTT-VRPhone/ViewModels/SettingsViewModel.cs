@@ -171,6 +171,13 @@ namespace VRPhoneGUI.ViewModels
             }
         }
 
+        // ── Phonebook ─────────────────────────────────────────────────────────
+        public int PhonebookPublishIntervalSeconds
+        {
+            get => _config.PhonebookPublishIntervalSeconds;
+            set { _config.PhonebookPublishIntervalSeconds = value; OnPropertyChanged(); Dirty(); }
+        }
+
         // ── Monitoring ────────────────────────────────────────────────────────
         public string PrometheusMetricsHost
         {
