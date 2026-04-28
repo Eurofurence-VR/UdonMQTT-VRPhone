@@ -172,6 +172,11 @@ namespace VRPhoneGUI.ViewModels
         }
 
         // ── Conference ────────────────────────────────────────────────────────
+        public bool ConferenceEnabled
+        {
+            get => _config.ConferenceEnabled;
+            set { _config.ConferenceEnabled = value; OnPropertyChanged(); Dirty(); }
+        }
         public string ConferenceRoom
         {
             get => _config.ConferenceRoom ?? "";

@@ -52,6 +52,7 @@ namespace VRPhoneController
         public bool AutoStartOnLaunch { get; set; }
 
         // ---- Conference (ConfBridge via FreePBX)
+        public bool ConferenceEnabled { get; set; } = true;          // allow startconference command
         public string ConferenceRoom { get; set; } = "";             // ConfBridge extension, e.g. "9000"
         public string ConferenceInviteExtension { get; set; } = ""; // dial prefix, e.g. "*confstart"
 
@@ -108,6 +109,7 @@ namespace VRPhoneController
                 AutoStartOnLaunch = false,
 
                 // ---- Conference
+                ConferenceEnabled = true,
                 ConferenceRoom = "4444",
                 ConferenceInviteExtension = "VRPH",
 
@@ -345,6 +347,7 @@ namespace VRPhoneController
             TryRead(root, "PrometheusMetricsPort", e => config.PrometheusMetricsPort = e.GetInt32());
             TryRead(root, "DebugMode", e => config.DebugMode = e.GetBoolean());
             TryRead(root, "AutoStartOnLaunch", e => config.AutoStartOnLaunch = e.GetBoolean());
+            TryRead(root, "ConferenceEnabled", e => config.ConferenceEnabled = e.GetBoolean());
             TryRead(root, "ConferenceRoom", e => config.ConferenceRoom = e.GetString() ?? config.ConferenceRoom);
             TryRead(root, "ConferenceInviteExtension", e => config.ConferenceInviteExtension = e.GetString() ?? config.ConferenceInviteExtension);
             TryRead(root, "PhonebookEntries", e =>

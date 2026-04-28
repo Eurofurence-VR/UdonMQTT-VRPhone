@@ -782,16 +782,27 @@
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Conference Room" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                    <CheckBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5"
+                                              Content="Enable conference (startconference command)"
+                                              IsChecked="{Binding ConferenceEnabled, UpdateSourceTrigger=PropertyChanged}"
+                                              ToolTip="When unchecked the startconference command is rejected with an error."
+                                              Margin="0,2,0,4"/>
+
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Conference Room" VerticalAlignment="Center"
+                                           IsEnabled="{Binding ConferenceEnabled}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1"
                                              Text="{Binding ConferenceRoom, UpdateSourceTrigger=PropertyChanged}"
+                                             IsEnabled="{Binding ConferenceEnabled}"
                                              ToolTip="ConfBridge extension number to transfer parties into (e.g. 4444)"/>
 
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Invite Extension" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                    <Label Grid.Row="1" Grid.Column="3" Content="Invite Extension" VerticalAlignment="Center"
+                                           IsEnabled="{Binding ConferenceEnabled}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="4"
                                              Text="{Binding ConferenceInviteExtension, UpdateSourceTrigger=PropertyChanged}"
+                                             IsEnabled="{Binding ConferenceEnabled}"
                                              ToolTip="Dial prefix used to join and invite a participant to the conference room (e.g. *confstart)"/>
                                 </Grid>
                             </GroupBox>

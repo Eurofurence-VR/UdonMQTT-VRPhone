@@ -65,6 +65,7 @@ namespace VRPhoneController
         private volatile bool _outgoingAttemptInFlight = false;
         private volatile bool _conferencePending = false;
         private volatile bool _conferenceReconnecting = false;
+        private string? _conferenceRoomNumber;
         private int _activeOutgoingAttemptId = 0;   // id of the current outgoing attempt
         private int _endedOutgoingAttemptId = 0;    // id that already emitted "ended"
         private volatile bool _activeCallIsOutgoing = false;
@@ -510,7 +511,7 @@ namespace VRPhoneController
 
             userAgent.ClientCallRinging += (uac, resp) =>
             {
-                if (_suppressRingback)
+                if (_suppressRingback || _conferenceReconnecting)
                     return;
 
                 var now = DateTime.UtcNow;
@@ -575,7 +576,10 @@ namespace VRPhoneController
             userAgent.ClientCallAnswered += (uac, resp) =>
             {
                 Console.WriteLine($"INVITE ANSWERED {(int)resp.Status} {resp.ReasonPhrase}");
+                var wasConferenceReconnect = _conferenceReconnecting;
+                var confRoom = _conferenceRoomNumber;
                 _conferenceReconnecting = false;
+                _conferenceRoomNumber = null;
                 soundPlayer.StopLoop();
                 _currentLoop = null;
                 _earlyMediaActive = false;
@@ -589,7 +593,9 @@ namespace VRPhoneController
                 EmitEvent(new VRPhoneEvent
                 {
                     EventName = "incall",
-                    Number = resp?.Header?.To?.ToURI?.User,
+                    Number = wasConferenceReconnect && !string.IsNullOrWhiteSpace(confRoom)
+                        ? confRoom
+                        : resp?.Header?.To?.ToURI?.User,
                     DisplayName = resp?.Header?.To?.ToName
                 });
             };
@@ -1171,6 +1177,9 @@ namespace VRPhoneController
             _outgoingAnswered = false;
             _activeCallIsOutgoing = false;
             _audioDeviceLost = false;
+            _conferencePending = false;
+            _conferenceReconnecting = false;
+            _conferenceRoomNumber = null;
 
             // Hard reset: stop audio, tear down SIP state, clear cached call info, cleanup media.
             try
@@ -1295,6 +1304,9 @@ namespace VRPhoneController
                     _suppressRingback = true;
                     _outgoingAnswered = false;
                     _activeCallIsOutgoing = false;
+                    _conferencePending = false;
+                    _conferenceReconnecting = false;
+                    _conferenceRoomNumber = null;
 
                     CancelOutgoingTimeout("mqtt offline");
                     _outgoingAttemptInFlight = false;
@@ -1338,6 +1350,7 @@ namespace VRPhoneController
             _outgoingAnswered = false;
             _suppressRingback = true;
             _conferenceReconnecting = false;
+            _conferenceRoomNumber = null;
 
             CancelOutgoingTimeout("ended");
             BumpOutgoingCooldown("ended");
@@ -1464,6 +1477,8 @@ namespace VRPhoneController
                     return;
 
                 case "transfer":
+                    if (_conferencePending || _conferenceReconnecting)
+                        throw new InvalidOperationException("Transfer not allowed while conference setup is in progress.");
                     if (string.IsNullOrWhiteSpace(cmd.Number))
                         throw new ArgumentException("Missing 'number' for command 'transfer'.");
                     await BlindTransfer(cmd.Number!, ct).ConfigureAwait(false);
@@ -1486,6 +1501,10 @@ namespace VRPhoneController
                     return;
 
                 case "startconference":
+                    if (_conferencePending || _conferenceReconnecting)
+                        throw new InvalidOperationException("Conference setup already in progress.");
+                    if (!config.ConferenceEnabled)
+                        throw new InvalidOperationException("Conference feature is disabled in settings.");
                     if (string.IsNullOrWhiteSpace(cmd.Number))
                         throw new ArgumentException("Missing 'number' for command 'startconference'.");
                     if (string.IsNullOrWhiteSpace(config.ConferenceRoom))
@@ -1760,6 +1779,12 @@ namespace VRPhoneController
                 throw new InvalidOperationException($"Cancel blocked for {Math.Ceiling(remainingMs / 1000.0)}s.");
             }
 
+            // Hangup will proceed — abort any in-progress conference setup now so
+            // EmitEndedOnce fires immediately rather than waiting for StartConference's catch block.
+            _conferencePending = false;
+            _conferenceReconnecting = false;
+            _conferenceRoomNumber = null;
+
             try
             {
                 if (isEstablished)
@@ -1834,6 +1859,7 @@ namespace VRPhoneController
 
             // Suppress ended/idle during the transfer+reconnect transition.
             _conferencePending = true;
+            _conferenceRoomNumber = confRoom;
 
             // Tell VRC we're moving to a conference so it knows the new number.
             EmitEvent(new VRPhoneEvent
@@ -1868,6 +1894,9 @@ namespace VRPhoneController
             catch (Exception)
             {
                 _conferencePending = false;
+                _conferenceRoomNumber = null;
+                // BlindTransfer may have failed before the remote sent BYE — hang up if dialog still alive.
+                try { if (userAgent.IsCallActive) userAgent.Hangup(); } catch { }
                 EmitEndedOnce(activeCallNumber, _activeOutgoingAttemptId);
                 throw;
             }
