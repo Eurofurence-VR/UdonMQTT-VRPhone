@@ -171,6 +171,18 @@ namespace VRPhoneGUI.ViewModels
             }
         }
 
+        // ── Conference ────────────────────────────────────────────────────────
+        public string ConferenceRoom
+        {
+            get => _config.ConferenceRoom ?? "";
+            set { _config.ConferenceRoom = value; OnPropertyChanged(); Dirty(); }
+        }
+        public string ConferenceInviteExtension
+        {
+            get => _config.ConferenceInviteExtension ?? "";
+            set { _config.ConferenceInviteExtension = value; OnPropertyChanged(); Dirty(); }
+        }
+
         // ── Phonebook ─────────────────────────────────────────────────────────
         public int PhonebookPublishIntervalSeconds
         {

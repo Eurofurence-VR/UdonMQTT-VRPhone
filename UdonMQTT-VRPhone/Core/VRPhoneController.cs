@@ -63,6 +63,8 @@ namespace VRPhoneController
         private Task? _activeCallTask;
         private volatile bool _cancelRequested = false;
         private volatile bool _outgoingAttemptInFlight = false;
+        private volatile bool _conferencePending = false;
+        private volatile bool _conferenceReconnecting = false;
         private int _activeOutgoingAttemptId = 0;   // id of the current outgoing attempt
         private int _endedOutgoingAttemptId = 0;    // id that already emitted "ended"
         private volatile bool _activeCallIsOutgoing = false;
@@ -573,6 +575,7 @@ namespace VRPhoneController
             userAgent.ClientCallAnswered += (uac, resp) =>
             {
                 Console.WriteLine($"INVITE ANSWERED {(int)resp.Status} {resp.ReasonPhrase}");
+                _conferenceReconnecting = false;
                 soundPlayer.StopLoop();
                 _currentLoop = null;
                 _earlyMediaActive = false;
@@ -1307,6 +1310,18 @@ namespace VRPhoneController
 
         private void EmitEndedOnce(string? number, int? attemptId = null)
         {
+            if (_conferencePending)
+            {
+                if (debugMode) Console.WriteLine("[CONF] Suppressing ended during conference setup.");
+                _earlyMediaActive = false;
+                _outgoingAnswered = false;
+                _suppressRingback = true;
+                CancelOutgoingTimeout("conference");
+                try { soundPlayer.StopLoop(); _currentLoop = null; } catch { }
+                CleanupActiveSession();
+                return;
+            }
+
             var endedNumber =
                 !string.IsNullOrWhiteSpace(number) ? number :
                 !string.IsNullOrWhiteSpace(activeCallNumber) ? activeCallNumber :
@@ -1322,6 +1337,7 @@ namespace VRPhoneController
             _earlyMediaActive = false;
             _outgoingAnswered = false;
             _suppressRingback = true;
+            _conferenceReconnecting = false;
 
             CancelOutgoingTimeout("ended");
             BumpOutgoingCooldown("ended");
@@ -1532,11 +1548,14 @@ namespace VRPhoneController
 
             StartOutgoingTimeout(attemptId, activeCallNumber);
 
-            EmitEvent(new VRPhoneEvent
+            if (!_conferenceReconnecting)
             {
-                EventName = "dialing",
-                Number = numberOrUri
-            });
+                EmitEvent(new VRPhoneEvent
+                {
+                    EventName = "dialing",
+                    Number = numberOrUri
+                });
+            }
 
             var session = CreateMediaSession(acceptRtpFromAny: true);
 
@@ -1796,41 +1815,62 @@ namespace VRPhoneController
             if (!result)
                 throw new Exception($"Transfer to '{numberOrUri}' failed.");
 
-            EmitEvent(new VRPhoneEvent
+            if (!_conferencePending)
             {
-                EventName = "transfer",
-                Number = numberOrUri
-            });
+                EmitEvent(new VRPhoneEvent
+                {
+                    EventName = "transfer",
+                    Number = numberOrUri
+                });
+            }
         }
 
         private async Task StartConference(string participantNumber, CancellationToken ct)
         {
             var confRoom = config.ConferenceRoom;
             var invitePrefix = string.IsNullOrWhiteSpace(config.ConferenceInviteExtension)
-                ? "*confstart" : config.ConferenceInviteExtension;
+                ? "VRCONF" : config.ConferenceInviteExtension;
+            var dest = $"{invitePrefix}-{confRoom}-{participantNumber}";
 
-            // Step 1: blind-transfer the active party into the conference room.
-            // BlindTransfer sends REFER and awaits the 202 + NOTIFY; after it returns
-            // the remote leg is headed to the ConfBridge and our dialog is ending.
-            await BlindTransfer(confRoom, ct).ConfigureAwait(false);
+            // Suppress ended/idle during the transfer+reconnect transition.
+            _conferencePending = true;
 
-            // Step 2: wait for SIPSorcery to finish tearing down the dialog and for
-            // OnCallHungup / CleanupActiveSession to run before we place a new call.
-            await Task.Delay(1000, ct).ConfigureAwait(false);
+            // Tell VRC we're moving to a conference so it knows the new number.
+            EmitEvent(new VRPhoneEvent
+            {
+                EventName = "conference",
+                Number = confRoom
+            });
 
-            // Belt-and-suspenders: ensure media session is clear.
-            CleanupActiveSession();
+            try
+            {
+                // Step 1: blind-transfer the active party into the conference room.
+                // OnCallHungup will fire asynchronously; _conferencePending suppresses ended.
+                await BlindTransfer(confRoom, ct).ConfigureAwait(false);
 
-            ct.ThrowIfCancellationRequested();
+                // Step 2: let SIPSorcery finish processing the dialog teardown.
+                await Task.Delay(1000, ct).ConfigureAwait(false);
 
-            // Step 3: dial the "join + invite" extension.
-            // Asterisk puts us into the ConfBridge room AND originates a call to participantNumber.
-            // e.g. "*confstart*9000*15551234567"
-            var dest = $"{invitePrefix}*{confRoom}*{participantNumber}";
-            if (debugMode) Console.WriteLine($"[CONF] Dialing join+invite extension: {dest}");
+                CleanupActiveSession();
+                ct.ThrowIfCancellationRequested();
 
-            _outgoingAttemptInFlight = true;
-            StartOutgoingCallBackground(dest);
+                // Clear flag now so any failure on the new leg emits ended normally.
+                _conferencePending = false;
+                _conferenceReconnecting = true;
+
+                // Step 3: dial join+invite extension.
+                // Asterisk puts us into the ConfBridge AND originates a call to participantNumber.
+                if (debugMode) Console.WriteLine($"[CONF] Dialing join+invite extension: {dest}");
+
+                _outgoingAttemptInFlight = true;
+                StartOutgoingCallBackground(dest);
+            }
+            catch (Exception)
+            {
+                _conferencePending = false;
+                EmitEndedOnce(activeCallNumber, _activeOutgoingAttemptId);
+                throw;
+            }
         }
 
         private async Task SendDtmfDigits(string digits, CancellationToken ct)
@@ -2061,11 +2101,13 @@ namespace VRPhoneController
         private async Task PublishPhonebook()
         {
             var freshConfig = Config.LoadOrCreateConfig(_configFilePath);
-            var entries = freshConfig.PhonebookEntries ?? new List<PhonebookEntry>();
+            var allEntries = freshConfig.PhonebookEntries ?? new List<PhonebookEntry>();
 
-            var message = string.Join("\n", entries
-                .Where(e => !string.IsNullOrWhiteSpace(e.Name) || !string.IsNullOrWhiteSpace(e.Number))
-                .Select(e => $"{e.Name}\t{e.Number}"));
+            var entries = allEntries
+                .TakeWhile(e => !string.IsNullOrWhiteSpace(e.Name) || !string.IsNullOrWhiteSpace(e.Number))
+                .ToList();
+
+            var message = string.Join("\n", entries.Select(e => $"{e.Name}\t{e.Number}"));
 
             await PublishJson(stateTopic, new { state = "phonebook_data", number = "", message }).ConfigureAwait(false);
             Console.WriteLine($"[PHONEBOOK] Published {entries.Count} entries.");

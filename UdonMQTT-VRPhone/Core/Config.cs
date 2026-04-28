@@ -109,7 +109,7 @@ namespace VRPhoneController
 
                 // ---- Conference
                 ConferenceRoom = "4444",
-                ConferenceInviteExtension = "*confstart",
+                ConferenceInviteExtension = "VRPH",
 
                 // ---- Phonebook
                 PhonebookEntries = new List<PhonebookEntry>(),

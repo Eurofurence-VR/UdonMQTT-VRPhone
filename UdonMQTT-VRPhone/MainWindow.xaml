@@ -770,6 +770,32 @@
                                 </Grid>
                             </GroupBox>
 
+                            <!-- ── CONFERENCE ───────────────────────────── -->
+                            <GroupBox Header="CONFERENCE">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Conference Room" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1"
+                                             Text="{Binding ConferenceRoom, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="ConfBridge extension number to transfer parties into (e.g. 4444)"/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Invite Extension" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                             Text="{Binding ConferenceInviteExtension, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Dial prefix used to join and invite a participant to the conference room (e.g. *confstart)"/>
+                                </Grid>
+                            </GroupBox>
+
                             <!-- ── PHONEBOOK ─────────────────────────────── -->
                             <GroupBox Header="PHONEBOOK">
                                 <Grid>
