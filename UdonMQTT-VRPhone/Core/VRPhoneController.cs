@@ -1854,7 +1854,7 @@ namespace VRPhoneController
         {
             var confRoom = config.ConferenceRoom;
             var invitePrefix = string.IsNullOrWhiteSpace(config.ConferenceInviteExtension)
-                ? "VRCONF" : config.ConferenceInviteExtension;
+                ? "VRPH" : config.ConferenceInviteExtension;
             var dest = $"{invitePrefix}-{confRoom}-{participantNumber}";
 
             // Suppress ended/idle during the transfer+reconnect transition.
