@@ -1,6 +1,8 @@
 ﻿using NAudio.Wave;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 namespace VRPhoneController
@@ -16,7 +18,8 @@ namespace VRPhoneController
         private IWavePlayer? _loopOut;
         private WaveStream? _loopReader;
 
-        private readonly ConcurrentBag<IWavePlayer> _oneShots = new ConcurrentBag<IWavePlayer>();
+        private readonly ConcurrentDictionary<int, IWavePlayer> _oneShots = new();
+        private int _nextOneShotId;
 
         public SoundPlayer(int deviceNumber)
         {
@@ -33,13 +36,16 @@ namespace VRPhoneController
                 var wo = new WaveOutEvent { DeviceNumber = _deviceNumber };
                 wo.Init(reader);
 
+                int id = Interlocked.Increment(ref _nextOneShotId);
+                _oneShots[id] = wo;
+
                 wo.PlaybackStopped += (_, __) =>
                 {
+                    _oneShots.TryRemove(new KeyValuePair<int, IWavePlayer>(id, wo));
                     try { reader.Dispose(); } catch { }
                     try { wo.Dispose(); } catch { }
                 };
 
-                _oneShots.Add(wo);
                 wo.Play();
             }
             catch
@@ -93,10 +99,13 @@ namespace VRPhoneController
         {
             StopLoop();
 
-            while (_oneShots.TryTake(out var wo))
+            foreach (var id in _oneShots.Keys.ToArray())
             {
-                try { wo.Stop(); } catch { }
-                try { wo.Dispose(); } catch { }
+                if (_oneShots.TryRemove(id, out var stoppedWo))
+                {
+                    try { stoppedWo.Stop(); } catch { }
+                    try { stoppedWo.Dispose(); } catch { }
+                }
             }
         }
 
