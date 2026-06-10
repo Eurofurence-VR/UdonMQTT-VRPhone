@@ -479,12 +479,7 @@ namespace VRPhoneController
                     PlayLocalDtmfFeedback(symbol[0], toneMs: Math.Clamp(durationMs, 60, 400), gapMs: 30);
 
                     // publish a lightweight DTMF event for the VRChat side
-                    await PublishJson(dtmfTopic, new
-                    {
-                        tone = symbol,
-                        toneId = tone,
-                        durationMs = durationMs
-                    }).ConfigureAwait(false);
+                    await PublishJson(dtmfTopic, new { d = symbol, ms = durationMs }).ConfigureAwait(false);
 
                     EmitEvent(new VRPhoneEvent
                     {
@@ -974,7 +969,7 @@ namespace VRPhoneController
                     catch (Exception ex)
                     {
                         Console.WriteLine($"[CALL] Outgoing call task failed: {ex.Message}");
-                        try { await PublishError(ex.Message, commandTopic, new VRPhoneCMD { Command = "call", Number = number }).ConfigureAwait(false); } catch { }
+                        try { await PublishError(ex.Message, new VRPhoneCMD { Command = "call", Number = number }).ConfigureAwait(false); } catch { }
                         try { EmitEndedOnce(number, _activeOutgoingAttemptId); } catch { }
                     }
                 });
@@ -1402,7 +1397,7 @@ namespace VRPhoneController
             }
             catch (Exception ex)
             {
-                await PublishError($"Invalid JSON payload: {ex.Message}", topic);
+                await PublishError($"Invalid JSON payload: {ex.Message}");
                 return;
             }
 
@@ -1414,7 +1409,7 @@ namespace VRPhoneController
             }
             catch (Exception ex)
             {
-                await PublishError($"Invalid JSON payload: {ex.Message}", topic);
+                await PublishError($"Invalid JSON payload: {ex.Message}");
                 return;
             }
 
@@ -1425,7 +1420,7 @@ namespace VRPhoneController
             }
             catch (Exception ex)
             {
-                await PublishError(ex.Message, topic, cmd);
+                await PublishError(ex.Message, cmd);
             }
         }
 
@@ -1504,13 +1499,7 @@ namespace VRPhoneController
                     return;
 
                 case "heartbeat":
-                    await PublishJson(stateTopic, new { state = "heartbeat", number = "" }).ConfigureAwait(false);
-                    return;
-
-                case "phonebook_data":
-                    // Backwards compatibility: the phonebook is no longer pushed over MQTT.
-                    // Clients download it from the phonebook HTTP server via string loading.
-                    Console.WriteLine("[PHONEBOOK] Ignoring 'phonebook_data' command; phonebook is served via HTTP.");
+                    await PublishJson(stateTopic, new { s = "hb", n = "" }).ConfigureAwait(false);
                     return;
 
                 default:
@@ -2070,16 +2059,41 @@ namespace VRPhoneController
 
         // ---------------- MQTT publish helpers ----------------
 
+        /// <summary>
+        /// Maps internal state/event names to the short codes published on the wire.
+        /// Internal names stay long so console logs, the GUI, and Prometheus metrics
+        /// remain readable.
+        /// </summary>
+        private static string? ShortState(string? state) => state switch
+        {
+            "idle"           => "idle",
+            "dialing"        => "dial",
+            "incoming"       => "inc",
+            "ringing"        => "ring",
+            "incall"         => "call",
+            "busy"           => "busy",
+            "ended"          => "end",
+            "dtmf"           => "dtmf",
+            "heartbeat"      => "hb",
+            "reset"          => "rst",
+            "sipmsg"         => "sip",
+            "transfer"       => "xfer",
+            "conference"     => "conf",
+            "audio_lost"     => "alost",
+            "audio_restored" => "aok",
+            _ => state
+        };
+
         private async Task PublishStateUpdate(VRPhoneEvent ev)
         {
-            // { "state": "...", "status": "...", "number": "...", "command": "...", "callId": "...", ... }
+            // { "s": <state>, "n": <number>, "d": <digits>, "dn": <display name>, "m": <message> }
             var control = new
             {
-                state = ev.EventName,
-                number = ev.Number,
-                digits = ev.Digits,
-                displayName = ev.DisplayName,
-                message = ev.Message
+                s = ShortState(ev.EventName),
+                n = ev.Number,
+                d = ev.Digits,
+                dn = ev.DisplayName,
+                m = ev.Message
             };
 
             if (debugMode)
@@ -2090,28 +2104,28 @@ namespace VRPhoneController
 
         private async Task PublishAck(VRPhoneCMD cmd)
         {
+            // No "ok" field: the ack topic itself implies success.
             var ack = new
             {
-                ok = true,
-                command = cmd.Command,
-                number = cmd.Number,
-                digits = cmd.Digits
+                c = cmd.Command,
+                n = cmd.Number,
+                d = cmd.Digits
             };
 
             await PublishJson(ackTopic, ack).ConfigureAwait(false);
             OnCommandAck?.Invoke(cmd.Command);
         }
 
-        private async Task PublishError(string error, string topic, VRPhoneCMD? cmd = null)
+        private async Task PublishError(string error, VRPhoneCMD? cmd = null)
         {
+            // No "ok" field (the error topic implies failure) and no topic echo
+            // (the prop already knows which topic it published to).
             var err = new
             {
-                ok = false,
-                error,
-                topic,
-                command = cmd?.Command,
-                number = cmd?.Number,
-                digits = cmd?.Digits
+                e = error,
+                c = cmd?.Command,
+                n = cmd?.Number,
+                d = cmd?.Digits
             };
 
             await PublishJson(errorTopic, err).ConfigureAwait(false);
@@ -2346,15 +2360,30 @@ namespace VRPhoneController
         public string Number { get; set; }
         public string Digits { get; set; }
 
-        public static VRPhoneCMD FromJson(String json)
+        public static VRPhoneCMD? FromJson(string json)
         {
-            var cmd = JsonSerializer.Deserialize<VRPhoneCMD>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
-            );
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
 
-            return cmd;
+            return new VRPhoneCMD
+            {
+                Command = ShortJson.ReadString(root, "c"),
+                Number  = ShortJson.ReadString(root, "n"),
+                Digits  = ShortJson.ReadString(root, "d")
+            };
         }
+    }
+
+    /// <summary>
+    /// Helper for reading the short-key JSON payloads used on the MQTT topics.
+    /// </summary>
+    static class ShortJson
+    {
+        public static string? ReadString(JsonElement root, string name)
+            => root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
+                ? el.GetString()
+                : null;
     }
 
     class VRPhoneState
@@ -2412,10 +2441,16 @@ namespace VRPhoneController
 
         public static DiscoveredPhone? FromJson(string json)
         {
-            return JsonSerializer.Deserialize<DiscoveredPhone>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
-            );
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+
+            return new DiscoveredPhone
+            {
+                StateTopic   = ShortJson.ReadString(root, "st"),
+                CommandTopic = ShortJson.ReadString(root, "ct"),
+                ActivePlayer = ShortJson.ReadString(root, "p")
+            };
         }
     }
 }
