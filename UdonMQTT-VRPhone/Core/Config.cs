@@ -50,6 +50,7 @@ namespace VRPhoneController
         public int PrometheusMetricsPort { get; set; }
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
+        public bool LogsToMqtt { get; set; }             // mirror console logs to "<baseTopic>/logs"
 
         // ---- Conference (ConfBridge via FreePBX)
         public bool ConferenceEnabled { get; set; } = true;          // allow startconference command
@@ -58,7 +59,8 @@ namespace VRPhoneController
 
         // ---- Phonebook
         public List<PhonebookEntry> PhonebookEntries { get; set; } = new();
-        public int PhonebookPublishIntervalSeconds { get; set; } = 120;
+        public string? PhonebookHttpHost { get; set; }   // localhost HTTP server the ingame prop downloads the phonebook from
+        public int PhonebookHttpPort { get; set; }
 
         /// <summary>
         /// Central place for all default values.
@@ -107,6 +109,7 @@ namespace VRPhoneController
                 // ---- Debug
                 DebugMode = false,
                 AutoStartOnLaunch = false,
+                LogsToMqtt = false,
 
                 // ---- Conference
                 ConferenceEnabled = true,
@@ -115,7 +118,8 @@ namespace VRPhoneController
 
                 // ---- Phonebook
                 PhonebookEntries = new List<PhonebookEntry>(),
-                PhonebookPublishIntervalSeconds = 120
+                PhonebookHttpHost = "127.0.0.1",
+                PhonebookHttpPort = 9186
             };
         }
 
@@ -273,9 +277,15 @@ namespace VRPhoneController
                 changed = true;
             }
 
-            if (config.PhonebookPublishIntervalSeconds <= 0)
+            if (string.IsNullOrWhiteSpace(config.PhonebookHttpHost))
             {
-                config.PhonebookPublishIntervalSeconds = defaultConfig.PhonebookPublishIntervalSeconds;
+                config.PhonebookHttpHost = defaultConfig.PhonebookHttpHost;
+                changed = true;
+            }
+
+            if (config.PhonebookHttpPort == 0)
+            {
+                config.PhonebookHttpPort = defaultConfig.PhonebookHttpPort;
                 changed = true;
             }
 
@@ -347,6 +357,7 @@ namespace VRPhoneController
             TryRead(root, "PrometheusMetricsPort", e => config.PrometheusMetricsPort = e.GetInt32());
             TryRead(root, "DebugMode", e => config.DebugMode = e.GetBoolean());
             TryRead(root, "AutoStartOnLaunch", e => config.AutoStartOnLaunch = e.GetBoolean());
+            TryRead(root, "LogsToMqtt", e => config.LogsToMqtt = e.GetBoolean());
             TryRead(root, "ConferenceEnabled", e => config.ConferenceEnabled = e.GetBoolean());
             TryRead(root, "ConferenceRoom", e => config.ConferenceRoom = e.GetString() ?? config.ConferenceRoom);
             TryRead(root, "ConferenceInviteExtension", e => config.ConferenceInviteExtension = e.GetString() ?? config.ConferenceInviteExtension);
@@ -355,7 +366,8 @@ namespace VRPhoneController
                 var entries = JsonSerializer.Deserialize<List<PhonebookEntry>>(e.GetRawText());
                 if (entries != null) config.PhonebookEntries = entries;
             });
-            TryRead(root, "PhonebookPublishIntervalSeconds", e => config.PhonebookPublishIntervalSeconds = e.GetInt32());
+            TryRead(root, "PhonebookHttpHost", e => config.PhonebookHttpHost = e.GetString());
+            TryRead(root, "PhonebookHttpPort", e => config.PhonebookHttpPort = e.GetInt32());
 
             return config;
         }

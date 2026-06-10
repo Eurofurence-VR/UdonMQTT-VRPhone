@@ -61,10 +61,7 @@ namespace VRPhoneGUI.ViewModels
 
             _service = new VRPhoneService();
 
-            Phonebook = new PhonebookViewModel(
-                _configService,
-                sendPhonebook:    () => _service.TriggerPhonebookPublishAsync(),
-                isServiceRunning: () => IsRunning);
+            Phonebook = new PhonebookViewModel(_configService);
 
             _service.LogLine += line => Status.AddLogLine(line);
 
@@ -72,21 +69,18 @@ namespace VRPhoneGUI.ViewModels
             {
                 IsRunning     = true;
                 ServiceStatus = "Running";
-                Phonebook.SendPhonebookCommand.RaiseCanExecuteChanged();
             });
 
             _service.Stopped += (_, _) => Application.Current.Dispatcher.Invoke(() =>
             {
                 IsRunning     = false;
                 ServiceStatus = "Stopped";
-                Phonebook.SendPhonebookCommand.RaiseCanExecuteChanged();
             });
 
             _service.StartFailed += msg => Application.Current.Dispatcher.Invoke(() =>
             {
                 IsRunning     = false;
                 ServiceStatus = $"Failed: {msg}";
-                Phonebook.SendPhonebookCommand.RaiseCanExecuteChanged();
             });
 
             StartCommand = new RelayCommand(Start, () => !IsRunning);

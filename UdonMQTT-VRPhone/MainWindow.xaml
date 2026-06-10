@@ -461,7 +461,7 @@
                             </GroupBox>
 
                             <TextBlock Margin="4,10,4,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                       Text="Phonebook is published when a phone is discovered, periodically on the configured interval, and whenever the ingame prop sends the 'phonebook_data' command. Save takes effect immediately without restarting the service."/>
+                                       Text="Phonebook is served as a text file over HTTP while the service is running (host and port are configured under Settings → Phonebook). The ingame prop downloads it periodically via VRChat string loading. Save takes effect immediately without restarting the service."/>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -491,11 +491,6 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button Content="Send Phonebook Now"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding SendPhonebookCommand}"
-                                        Margin="0,0,8,0"
-                                        ToolTip="Immediately publish the phonebook to the state topic"/>
                                 <Button Content="Reload from Disk"
                                         Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ReloadCommand}"
@@ -587,7 +582,10 @@
                                                   IsChecked="{Binding DebugMode}"
                                                   Margin="0,0,20,0"/>
                                         <CheckBox Content="Auto-start VRPhone service on application launch"
-                                                  IsChecked="{Binding AutoStartOnLaunch}"/>
+                                                  IsChecked="{Binding AutoStartOnLaunch}"
+                                                  Margin="0,0,20,0"/>
+                                        <CheckBox Content="Publish console logs to MQTT (&lt;baseTopic&gt;/logs)"
+                                                  IsChecked="{Binding LogsToMqtt}"/>
                                     </StackPanel>
                                 </Grid>
                             </GroupBox>
@@ -821,10 +819,15 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Publish Interval (s)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="HTTP Host" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
-                                             Text="{Binding PhonebookPublishIntervalSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="How often the phonebook is automatically re-published to the state topic (seconds, minimum 10)"/>
+                                             Text="{Binding PhonebookHttpHost, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Host the phonebook HTTP server listens on; the ingame prop downloads /phonebook.txt from here via string loading"/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="HTTP Port" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
+                                             Text="{Binding PhonebookHttpPort, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Port for the phonebook HTTP endpoint"/>
                                 </Grid>
                             </GroupBox>
 

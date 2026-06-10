@@ -189,10 +189,15 @@ namespace VRPhoneGUI.ViewModels
         }
 
         // ── Phonebook ─────────────────────────────────────────────────────────
-        public int PhonebookPublishIntervalSeconds
+        public string PhonebookHttpHost
         {
-            get => _config.PhonebookPublishIntervalSeconds;
-            set { _config.PhonebookPublishIntervalSeconds = value; OnPropertyChanged(); Dirty(); }
+            get => _config.PhonebookHttpHost ?? "";
+            set { _config.PhonebookHttpHost = value; OnPropertyChanged(); Dirty(); }
+        }
+        public int PhonebookHttpPort
+        {
+            get => _config.PhonebookHttpPort;
+            set { _config.PhonebookHttpPort = value; OnPropertyChanged(); Dirty(); }
         }
 
         // ── Monitoring ────────────────────────────────────────────────────────
@@ -212,6 +217,12 @@ namespace VRPhoneGUI.ViewModels
         {
             get => _config.DebugMode;
             set { _config.DebugMode = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        public bool LogsToMqtt
+        {
+            get => _config.LogsToMqtt;
+            set { _config.LogsToMqtt = value; OnPropertyChanged(); Dirty(); }
         }
 
         // ── Application ───────────────────────────────────────────────────────

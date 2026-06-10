@@ -25,10 +25,10 @@ namespace VRPhoneController
         private string errorTopic;
         private string dtmfTopic;
         private readonly string discoveryTopic;
+        private readonly string logsTopic;
 
         private readonly bool debugMode;
         private readonly Config config;
-        private readonly string _configFilePath;
 
         private static readonly JsonSerializerOptions JsonNoNullOptions = new JsonSerializerOptions
         {
@@ -74,9 +74,6 @@ namespace VRPhoneController
         private static readonly TimeSpan _discoveryTimeout = TimeSpan.FromSeconds(120);
         private System.Threading.Timer? _discoveryWatchdog;
         private readonly object _discoveryLock = new object();
-
-        private System.Threading.Timer? _phonebookPublishTimer;
-        private readonly TimeSpan _phonebookPublishInterval;
 
         // ---- Anti-spam / timeout
         private readonly TimeSpan _outgoingCallTimeout = TimeSpan.FromSeconds(25); // "no answer" timeout
@@ -126,14 +123,12 @@ namespace VRPhoneController
         private readonly int _resolvedPlaybackIndex;
         private readonly int _resolvedRecordingIndex;
 
-        public VRPhoneManager(Config config, string configFilePath)
+        public VRPhoneManager(Config config)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
 
             debugMode = config.DebugMode;
             this.config = config;
-            _configFilePath = configFilePath;
-            _phonebookPublishInterval = TimeSpan.FromSeconds(Math.Max(10, config.PhonebookPublishIntervalSeconds));
 
             // Resolve device names to WaveOut/WaveIn indices
             _resolvedPlaybackIndex = AudioDeviceHelper.ResolvePlaybackIndex(config.AudioPlaybackDevice);
@@ -160,6 +155,8 @@ namespace VRPhoneController
             errorTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/error" : $"{config.IngameBaseTopic.TrimEnd('/')}/error";
             dtmfTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/dtmf" : $"{config.IngameBaseTopic.TrimEnd('/')}/dtmf";
             discoveryTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/discovery/#" : $"{config.IngameBaseTopic.TrimEnd('/')}/discovery/#";
+            // Logs topic stays bound to the configured base topic (not switched on discovery).
+            logsTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/logs" : $"{config.IngameBaseTopic.TrimEnd('/')}/logs";
 
             // ---- MQTT
             var factory = new MqttClientFactory();
@@ -197,7 +194,6 @@ namespace VRPhoneController
                 PrometheusMetricsNet.SetMqttConnected(true);
 
                 _mqttOnline = true;
-                ScheduleNextPhonebookPublish();
 
                 await Task.CompletedTask;
             };
@@ -211,7 +207,6 @@ namespace VRPhoneController
                 PrometheusMetricsNet.SetMqttConnected(false);
 
                 _mqttOnline = false;
-                StopPhonebookTimer();
                 ForceSipOffline("MQTT disconnected");
 
                 int delayMs = 1000;
@@ -227,7 +222,6 @@ namespace VRPhoneController
                     {
                         Console.WriteLine("Reconnected to MQTT broker.");
                         await SubscribeAll();
-                        ScheduleNextPhonebookPublish();
                         break;
                     }
 
@@ -703,7 +697,6 @@ namespace VRPhoneController
             catch (Exception ex) { Console.WriteLine($"Failed to disconnect (MQTT): {ex.Message}"); }
 
             CancelIdleDelay();
-            StopPhonebookTimer();
             try { regUserAgent?.Stop(); } catch { /* ignore */ }
             try { sipTransport.Shutdown(); } catch { /* ignore */ }
             try { (sipTransport as IDisposable)?.Dispose(); } catch { /* ignore */ }
@@ -918,10 +911,6 @@ namespace VRPhoneController
                     EventName = "reset",
                     Number = "_"
                 });
-
-                // Push phonebook to the newly discovered phone immediately
-                await PublishPhonebook().ConfigureAwait(false);
-                ScheduleNextPhonebookPublish();
             }
             catch (Exception ex)
             {
@@ -1519,7 +1508,9 @@ namespace VRPhoneController
                     return;
 
                 case "phonebook_data":
-                    await PublishPhonebook().ConfigureAwait(false);
+                    // Backwards compatibility: the phonebook is no longer pushed over MQTT.
+                    // Clients download it from the phonebook HTTP server via string loading.
+                    Console.WriteLine("[PHONEBOOK] Ignoring 'phonebook_data' command; phonebook is served via HTTP.");
                     return;
 
                 default:
@@ -2127,49 +2118,41 @@ namespace VRPhoneController
             OnCommandError?.Invoke(cmd?.Command ?? "unknown", error);
         }
 
-        private async Task PublishPhonebook()
+        // Guards against a publish failure logging to the console, which would
+        // re-enter PublishLog and loop forever. Per-thread so concurrent log lines
+        // from different threads are unaffected.
+        [ThreadStatic] private static bool _inPublishLog;
+
+        /// <summary>
+        /// Mirrors a single console/log line to the MQTT logs topic.
+        /// Fire-and-forget; never throws and never logs (to avoid feedback loops).
+        /// </summary>
+        public void PublishLog(string line)
         {
-            var freshConfig = Config.LoadOrCreateConfig(_configFilePath);
-            var allEntries = freshConfig.PhonebookEntries ?? new List<PhonebookEntry>();
+            if (!config.LogsToMqtt) return;
+            if (string.IsNullOrEmpty(line)) return;
+            if (_inPublishLog) return;            // we're being called from our own failure path
+            if (!mqttClient.IsConnected) return;
 
-            var entries = allEntries
-                .TakeWhile(e => !string.IsNullOrWhiteSpace(e.Name) || !string.IsNullOrWhiteSpace(e.Number))
-                .ToList();
-
-            var message = string.Join("\n", entries.Select(e => $"{e.Name}\t{e.Number}"));
-
-            await PublishJson(stateTopic, new { state = "phonebook_data", number = "", message }).ConfigureAwait(false);
-            Console.WriteLine($"[PHONEBOOK] Published {entries.Count} entries.");
-        }
-
-        public async Task TriggerPhonebookPublishAsync()
-        {
-            await PublishPhonebook().ConfigureAwait(false);
-            ScheduleNextPhonebookPublish();
-        }
-
-        private void ScheduleNextPhonebookPublish()
-        {
-            var timer = _phonebookPublishTimer;
-            if (timer != null)
+            _inPublishLog = true;
+            try
             {
-                try { timer.Change(_phonebookPublishInterval, Timeout.InfiniteTimeSpan); return; }
-                catch (ObjectDisposedException) { }
+                var payload = Encoding.UTF8.GetBytes(line);
+                var msg = new MqttApplicationMessageBuilder()
+                    .WithTopic(logsTopic)
+                    .WithPayload(payload)
+                    .Build();
+
+                // Fire-and-forget: don't block the console writer; swallow all errors.
+                _ = mqttClient.PublishAsync(msg).ContinueWith(
+                    t => { _ = t.Exception; },
+                    TaskContinuationOptions.OnlyOnFaulted);
             }
-            _phonebookPublishTimer = new System.Threading.Timer(OnPhonebookTimerElapsed, null, _phonebookPublishInterval, Timeout.InfiniteTimeSpan);
-        }
-
-        private void StopPhonebookTimer()
-        {
-            try { _phonebookPublishTimer?.Dispose(); } catch { }
-            _phonebookPublishTimer = null;
-        }
-
-        private void OnPhonebookTimerElapsed(object? state)
-        {
-            if (!_mqttOnline) return;
-            _ = PublishPhonebook();
-            ScheduleNextPhonebookPublish();
+            catch { /* never let logging break the app */ }
+            finally
+            {
+                _inPublishLog = false;
+            }
         }
 
         private async Task PublishJson(string topic, object obj, bool retain = false)

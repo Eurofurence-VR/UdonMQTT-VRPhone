@@ -71,12 +71,18 @@ namespace VRPhoneGUI.Services
 
             _consoleCopy = new GuiConsoleCopy(logPath);
             _consoleCopy.LineWritten += line => LogLine?.Invoke(line);
+            // Mirror console logs to MQTT (base topic + "/logs"). _manager is set below;
+            // the field is read at invocation time, so logs published after startup are forwarded.
+            _consoleCopy.LineWritten += line => _manager?.PublishLog(line);
 
             // ---- Prometheus ----
             VRPhoneController.PrometheusMetricsNet.StartServer(config);
 
+            // ---- Phonebook HTTP server (VRChat string loading) ----
+            VRPhoneController.PhonebookHttpServer.StartServer(config, ConfigService.ConfigFilePath);
+
             // ---- VRPhone Manager ----
-            _manager = new VRPhoneController.VRPhoneManager(config, ConfigService.ConfigFilePath);
+            _manager = new VRPhoneController.VRPhoneManager(config);
             await _manager.ConnectAsync().ConfigureAwait(false);
 
             IsRunning = true;
@@ -92,15 +98,13 @@ namespace VRPhoneGUI.Services
             _manager = null;
 
             try { VRPhoneController.PrometheusMetricsNet.StopServer(); } catch { }
+            try { VRPhoneController.PhonebookHttpServer.StopServer(); } catch { }
 
             _consoleCopy?.Dispose();
             _consoleCopy = null;
 
             Stopped?.Invoke(this, EventArgs.Empty);
         }
-
-        public Task TriggerPhonebookPublishAsync()
-            => _manager?.TriggerPhonebookPublishAsync() ?? Task.CompletedTask;
 
         public void Dispose()
         {
