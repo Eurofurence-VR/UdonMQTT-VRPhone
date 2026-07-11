@@ -63,15 +63,35 @@ jobs:
           & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=9 -mmt=on $zipName "$src\*"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # github.com auto-fails upload-artifact@v3 (deprecated Apr 2024); Forgejo/act does
+      # not support the v4 artifact backend (GHESNotSupportedError). Pick per server.
       - name: Upload build artifacts
+        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
         with:
           name: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
           if-no-files-found: error
 
+      - name: Upload build artifacts (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/upload-artifact@v3
+        with:
+          name: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.display }}
+          path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
+          if-no-files-found: error
+
       - name: Upload zipped asset as artifact (for release job)
+        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
+        with:
+          name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
+          path: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
+          if-no-files-found: error
+
+      - name: Upload zipped asset as artifact (for release job, Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/upload-artifact@v3
         with:
           name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
@@ -94,7 +114,14 @@ jobs:
           fi
 
       - name: Download all zipped build artifacts
+        if: github.server_url == 'https://github.com'
         uses: actions/download-artifact@v4
+        with:
+          path: ./dist
+
+      - name: Download all zipped build artifacts (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/download-artifact@v3
         with:
           path: ./dist
 
