@@ -75,6 +75,14 @@ namespace VRPhoneGUI.Services
             // the field is read at invocation time, so logs published after startup are forwarded.
             _consoleCopy.LineWritten += line => _manager?.PublishLog(line);
 
+            // Surface any command-line overrides in the log (they take precedence, but aren't saved)
+            if (ConfigService.Overrides.Count > 0)
+            {
+                Console.WriteLine($"Applying {ConfigService.Overrides.Count} command-line override(s) (not persisted):");
+                foreach (var line in ConfigOverrides.Describe(ConfigService.Overrides))
+                    Console.WriteLine("  " + line);
+            }
+
             // ---- Prometheus ----
             VRPhoneController.PrometheusMetricsNet.StartServer(config);
 
