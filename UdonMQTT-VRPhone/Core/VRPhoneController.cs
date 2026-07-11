@@ -754,27 +754,23 @@ namespace VRPhoneController
                 return;
             }
 
-            string json;
+            string text;
             try
             {
-                json = Encoding.UTF8.GetString(payload);
-                if (string.IsNullOrWhiteSpace(json)) return;
+                text = Encoding.UTF8.GetString(payload);
+                if (string.IsNullOrWhiteSpace(text)) return;
             }
             catch { return; }
 
-            DiscoveredPhone? phone;
-            try
+            // Tag discovery format: "p<stateTopic>,<commandTopic>,<playerName>" — name last, unrestricted.
+            DiscoveredPhone? phone = DiscoveredPhone.FromTag(text);
+            if (phone == null)
             {
-                phone = DiscoveredPhone.FromJson(json);
-                if (phone == null) return;
-                // UUID comes from topic, not payload
-                phone.Uuid = uuid;
-            }
-            catch (Exception ex)
-            {
-                if (debugMode) Console.WriteLine($"[DISCOVERY] Failed to parse payload: {ex.Message}");
+                if (debugMode) Console.WriteLine($"[DISCOVERY] Ignoring malformed discovery payload: {text}");
                 return;
             }
+            // UUID comes from topic, not payload
+            phone.Uuid = uuid;
 
             bool isOurs = string.Equals(phone.ActivePlayer, config.PlayerName, StringComparison.OrdinalIgnoreCase);
 
@@ -1388,28 +1384,23 @@ namespace VRPhoneController
             if (debugMode)
                 Console.WriteLine($"CMD raw payload on '{topic}': {BitConverter.ToString(payload)}");
 
-            string json;
+            string text;
             try
             {
-                json = Encoding.UTF8.GetString(payload);
-                if (string.IsNullOrWhiteSpace(json)) return;
-                using var _ = JsonDocument.Parse(json);
+                text = Encoding.UTF8.GetString(payload);
+                if (string.IsNullOrWhiteSpace(text)) return;
             }
             catch (Exception ex)
             {
-                await PublishError($"Invalid JSON payload: {ex.Message}");
+                await PublishError($"Invalid command payload: {ex.Message}");
                 return;
             }
 
-            VRPhoneCMD cmd;
-            try
+            // Tag command format: single-char tag + optional argument (see VRPhoneCMD.FromTag).
+            VRPhoneCMD? cmd = VRPhoneCMD.FromTag(text);
+            if (cmd == null)
             {
-                cmd = VRPhoneCMD.FromJson(json);
-                if (cmd == null || string.IsNullOrWhiteSpace(cmd.Command)) return;
-            }
-            catch (Exception ex)
-            {
-                await PublishError($"Invalid JSON payload: {ex.Message}");
+                await PublishError($"Unknown command tag '{text[0]}'.");
                 return;
             }
 
@@ -1499,7 +1490,8 @@ namespace VRPhoneController
                     return;
 
                 case "heartbeat":
-                    await PublishJson(stateTopic, new { s = "hb", n = "" }).ConfigureAwait(false);
+                    // Bare liveness tag — the prop refreshes its maintenance deadline on it.
+                    await PublishText(stateTopic, "h").ConfigureAwait(false);
                     return;
 
                 default:
@@ -2060,46 +2052,52 @@ namespace VRPhoneController
         // ---------------- MQTT publish helpers ----------------
 
         /// <summary>
-        /// Maps internal state/event names to the short codes published on the wire.
-        /// Internal names stay long so console logs, the GUI, and Prometheus metrics
-        /// remain readable.
+        /// Maps internal state/event names to the numeric codes published on the wire
+        /// (packed-int bits 0-3). Internal names stay long so console logs, the GUI,
+        /// and Prometheus metrics remain readable. Unknown names map to -1 (not sent).
+        /// The heartbeat reply is the bare "h" tag and has no code.
         /// </summary>
-        private static string? ShortState(string? state) => state switch
+        private static int StateCode(string? state) => state switch
         {
-            "idle"           => "idle",
-            "dialing"        => "dial",
-            "incoming"       => "inc",
-            "ringing"        => "ring",
-            "incall"         => "call",
-            "busy"           => "busy",
-            "ended"          => "end",
-            "dtmf"           => "dtmf",
-            "heartbeat"      => "hb",
-            "reset"          => "rst",
-            "sipmsg"         => "sip",
-            "transfer"       => "xfer",
-            "conference"     => "conf",
-            "audio_lost"     => "alost",
-            "audio_restored" => "aok",
-            _ => state
+            "idle"           => 0,
+            "dialing"        => 1,
+            "incoming"       => 2,
+            "ringing"        => 3,
+            "incall"         => 4,
+            "busy"           => 5,
+            "ended"          => 6,
+            "dtmf"           => 7,
+            "reset"          => 8,
+            "sipmsg"         => 9,
+            "transfer"       => 10,
+            "conference"     => 11,
+            "audio_lost"     => 12,
+            "audio_restored" => 13,
+            _ => -1
         };
 
         private async Task PublishStateUpdate(VRPhoneEvent ev)
         {
-            // { "s": <state>, "n": <number>, "d": <digits>, "dn": <display name>, "m": <message> }
-            var control = new
+            // Tag wire format: "s<packed>,<caller>,<message>".
+            // packed bits 0-3 = state code, 4-7 = flags (reserved), 8-19 = duration
+            // seconds (reserved) — only the code is populated today. caller collapses
+            // the old dn??n preference at the sender and must stay comma-free; message
+            // is the last field and may contain anything.
+            int code = StateCode(ev.EventName);
+            if (code < 0)
             {
-                s = ShortState(ev.EventName),
-                n = ev.Number,
-                d = ev.Digits,
-                dn = ev.DisplayName,
-                m = ev.Message
-            };
+                if (debugMode)
+                    Console.WriteLine($"[MQTT] Not publishing unknown state '{ev.EventName}'");
+                return;
+            }
+
+            string caller = string.IsNullOrWhiteSpace(ev.DisplayName) ? (ev.Number ?? "") : ev.DisplayName!;
+            string payload = "s" + code + "," + caller.Replace(',', ' ') + "," + (ev.Message ?? "");
 
             if (debugMode)
-                Console.WriteLine($"[MQTT] Publishing state update: {JsonSerializer.Serialize(control, JsonNoNullOptions)}");
+                Console.WriteLine($"[MQTT] Publishing state update: {payload}");
 
-            await PublishJson(stateTopic, control).ConfigureAwait(false);
+            await PublishText(stateTopic, payload).ConfigureAwait(false);
         }
 
         private async Task PublishAck(VRPhoneCMD cmd)
@@ -2166,6 +2164,33 @@ namespace VRPhoneController
             finally
             {
                 _inPublishLog = false;
+            }
+        }
+
+        /// <summary>
+        /// Publishes a pre-built tag-format payload verbatim (state topic wire format).
+        /// Ack/error/dtmf topics keep JSON via <see cref="PublishJson"/>.
+        /// </summary>
+        private async Task PublishText(string topic, string payload)
+        {
+            if (!mqttClient.IsConnected) return;
+
+            try
+            {
+                var msg = new MqttApplicationMessageBuilder()
+                    .WithTopic(topic)
+                    .WithPayload(Encoding.UTF8.GetBytes(payload))
+                    .Build();
+
+                await mqttClient.PublishAsync(msg).ConfigureAwait(false);
+                PrometheusMetricsNet.IncrementMqttMessagesPublished();
+            }
+            catch (Exception ex)
+            {
+                PrometheusMetricsNet.IncrementError();
+
+                if (debugMode)
+                    Console.WriteLine($"MQTT publish failed (topic='{topic}'): {ex.Message}");
             }
         }
 
@@ -2344,14 +2369,6 @@ namespace VRPhoneController
         public string? DisplayName { get; set; }
         public string? EventName { get; set; }
         public string? Message { get; set; }
-
-        public static VRPhoneEvent? FromJson(string json)
-        {
-            return JsonSerializer.Deserialize<VRPhoneEvent>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
-            );
-        }
     }
 
     class VRPhoneCMD
@@ -2360,30 +2377,32 @@ namespace VRPhoneController
         public string Number { get; set; }
         public string Digits { get; set; }
 
-        public static VRPhoneCMD? FromJson(string json)
+        /// <summary>
+        /// Parses the tag command wire format: single-char tag + optional argument.
+        /// h=heartbeat, R=reset, a=answer, e=end, c&lt;number&gt;=call, d&lt;digits&gt;=dtmf,
+        /// f&lt;number&gt;=startconference, x&lt;number&gt;=transfer. Internal command names
+        /// stay long so Execute, acks, errors, and the GUI remain readable.
+        /// Returns null for an unknown tag.
+        /// </summary>
+        public static VRPhoneCMD? FromTag(string payload)
         {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-
-            return new VRPhoneCMD
+            // Bare tags must be exactly one char — "hello" must not pass as a heartbeat
+            // and "end test" must not hang up a call (the old JSON parser rejected both).
+            bool bare = payload.Length == 1;
+            string arg = bare ? "" : payload[1..];
+            return payload[0] switch
             {
-                Command = ShortJson.ReadString(root, "c"),
-                Number  = ShortJson.ReadString(root, "n"),
-                Digits  = ShortJson.ReadString(root, "d")
+                'h' when bare => new VRPhoneCMD { Command = "heartbeat" },
+                'R' when bare => new VRPhoneCMD { Command = "reset" },
+                'a' when bare => new VRPhoneCMD { Command = "answer" },
+                'e' when bare => new VRPhoneCMD { Command = "end" },
+                'c' => new VRPhoneCMD { Command = "call", Number = arg },
+                'd' => new VRPhoneCMD { Command = "dtmf", Digits = arg },
+                'f' => new VRPhoneCMD { Command = "startconference", Number = arg },
+                'x' => new VRPhoneCMD { Command = "transfer", Number = arg },
+                _ => null
             };
         }
-    }
-
-    /// <summary>
-    /// Helper for reading the short-key JSON payloads used on the MQTT topics.
-    /// </summary>
-    static class ShortJson
-    {
-        public static string? ReadString(JsonElement root, string name)
-            => root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
-                ? el.GetString()
-                : null;
     }
 
     class VRPhoneState
@@ -2439,17 +2458,25 @@ namespace VRPhoneController
         [JsonIgnore]
         public DateTime LastSeen { get; set; }
 
-        public static DiscoveredPhone? FromJson(string json)
+        /// <summary>
+        /// Parses the tag discovery wire format: "p&lt;stateTopic&gt;,&lt;commandTopic&gt;,&lt;playerName&gt;".
+        /// The player name is the last field and unrestricted. Returns null when malformed.
+        /// </summary>
+        public static DiscoveredPhone? FromTag(string payload)
         {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
+            if (payload.Length < 2 || payload[0] != 'p') return null;
+
+            var rest = payload[1..];
+            int firstComma = rest.IndexOf(',');
+            if (firstComma < 0) return null;
+            int secondComma = rest.IndexOf(',', firstComma + 1);
+            if (secondComma < 0) return null;
 
             return new DiscoveredPhone
             {
-                StateTopic   = ShortJson.ReadString(root, "st"),
-                CommandTopic = ShortJson.ReadString(root, "ct"),
-                ActivePlayer = ShortJson.ReadString(root, "p")
+                StateTopic   = rest[..firstComma],
+                CommandTopic = rest[(firstComma + 1)..secondComma],
+                ActivePlayer = rest[(secondComma + 1)..]
             };
         }
     }
