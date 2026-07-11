@@ -1,3 +1,8 @@
+# github.com copy of the release workflow — v4 artifact actions only: GitHub
+# statically auto-fails any workflow that references upload-artifact@v3, even in
+# steps that would never run. The Forgejo twin (.forgejo/workflows, v3) covers
+# git.ott-labs.de, where the v4 artifact backend is unsupported. The job-level
+# server_url guards make this file a no-op if Forgejo scans .github/workflows.
 name: Build & Release UdonMQTT-VRPhone (.NET 8 framework-dependent)
 
 on:
@@ -16,6 +21,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    if: github.server_url == 'https://github.com'
     strategy:
       matrix:
         configuration: [ Release ]
@@ -63,35 +69,15 @@ jobs:
           & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=9 -mmt=on $zipName "$src\*"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # github.com auto-fails upload-artifact@v3 (deprecated Apr 2024); Forgejo/act does
-      # not support the v4 artifact backend (GHESNotSupportedError). Pick per server.
       - name: Upload build artifacts
-        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
-        with:
-          name: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.display }}
-          path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
-          if-no-files-found: error
-
-      - name: Upload build artifacts (Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: actions/upload-artifact@v3
         with:
           name: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
           if-no-files-found: error
 
       - name: Upload zipped asset as artifact (for release job)
-        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
-        with:
-          name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
-          path: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
-          if-no-files-found: error
-
-      - name: Upload zipped asset as artifact (for release job, Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: actions/upload-artifact@v3
         with:
           name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: UdonMQTT-VRPhone-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
@@ -100,7 +86,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
+    if: github.server_url == 'https://github.com' && (startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != '')
     permissions:
       contents: write
     steps:
@@ -114,14 +100,7 @@ jobs:
           fi
 
       - name: Download all zipped build artifacts
-        if: github.server_url == 'https://github.com'
         uses: actions/download-artifact@v4
-        with:
-          path: ./dist
-
-      - name: Download all zipped build artifacts (Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: actions/download-artifact@v3
         with:
           path: ./dist
 
