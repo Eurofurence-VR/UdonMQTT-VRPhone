@@ -99,6 +99,25 @@ jobs:
             echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
           fi
 
+      # action-gh-release replaces same-name assets via the GitHub-only
+      # DELETE /releases/assets/{id} endpoint, which Forgejo does not implement
+      # (404). Re-releasing an existing tag therefore needs the stale assets
+      # removed through Forgejo's native endpoint first; on a fresh tag this
+      # step finds no release and does nothing.
+      - name: Delete stale release assets (Forgejo cannot replace in place)
+        run: |
+          command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq)
+          api="${{ github.server_url }}/api/v1/repos/${{ github.repository }}"
+          auth="Authorization: token ${{ secrets.GITHUB_TOKEN }}"
+          rel=$(curl -s -H "$auth" "$api/releases/tags/${{ steps.tag.outputs.tag }}")
+          rid=$(echo "$rel" | jq -r '.id // empty')
+          if [ -n "$rid" ]; then
+            for aid in $(echo "$rel" | jq -r '.assets[].id'); do
+              echo "Deleting stale asset $aid from release $rid"
+              curl -s -X DELETE -H "$auth" "$api/releases/$rid/assets/$aid"
+            done
+          fi
+
       - name: Download all zipped build artifacts
         uses: actions/download-artifact@v3
         with:
