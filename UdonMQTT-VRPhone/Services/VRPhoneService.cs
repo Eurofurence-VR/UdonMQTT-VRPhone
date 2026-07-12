@@ -11,6 +11,12 @@ namespace VRPhoneGUI.Services
         private VRPhoneController.VRPhoneManager? _manager;
         private GuiConsoleCopy? _consoleCopy;
 
+        // Serializes Start/Stop so a restart (Stop immediately followed by Start, or a
+        // failed Start followed by a retry) can never run two StartCoreAsync bodies
+        // concurrently and leak a second live VRPhoneManager — the cause of the
+        // "two MQTT sessions / every command executed twice" bug.
+        private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+
         public bool IsRunning { get; private set; }
 
         public event Action<string>?  LogLine;
@@ -29,21 +35,57 @@ namespace VRPhoneGUI.Services
             if (IsRunning) return;
             Task.Run(async () =>
             {
-                try   { await StartCoreAsync(config).ConfigureAwait(false); }
-                catch (Exception ex) { StartFailed?.Invoke(ex.Message); }
+                bool started = false;
+                string? failure = null;
+
+                await _gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (IsRunning) return;
+                    await StartCoreAsync(config).ConfigureAwait(false);
+                    started = true;
+                }
+                catch (Exception ex)
+                {
+                    // A start that failed after partially wiring up must not leave a
+                    // half-built manager behind for the next Start to leak past.
+                    try { await TeardownAsync().ConfigureAwait(false); } catch { }
+                    failure = ex.Message;
+                }
+                finally { _gate.Release(); }
+
+                // Raise completion events OUTSIDE the gate. The GUI handlers marshal to
+                // the UI thread with a synchronous Dispatcher.Invoke; firing them while
+                // holding the gate would let Dispose (which waits on the gate from the UI
+                // thread) deadlock the window close.
+                if (started) RaiseStarted();
+                else if (failure != null) RaiseStartFailed(failure);
             });
         }
 
         /// <summary>Stops the service. Fires <see cref="Stopped"/> when done.</summary>
         public void Stop()
         {
-            Task.Run(async () => await StopCoreAsync().ConfigureAwait(false));
+            Task.Run(async () =>
+            {
+                await _gate.WaitAsync().ConfigureAwait(false);
+                try { await TeardownAsync().ConfigureAwait(false); }
+                finally { _gate.Release(); }
+
+                RaiseStopped(); // outside the gate — see Start()
+            });
         }
 
         // ── Internal ──────────────────────────────────────────────────────────
 
         private async Task StartCoreAsync(VRPhoneController.Config config)
         {
+            // Tear down any prior manager/console first. A restart or a previously
+            // failed start can leave an old VRPhoneManager alive (its MQTT reconnect
+            // loop still running); building a second one on top of it is exactly what
+            // produced duplicate commands and double-emitted call state.
+            await TeardownAsync().ConfigureAwait(false);
+
             // ---- Log file setup ----
             string storageFolder = ConfigService.DataDir;
             Directory.CreateDirectory(storageFolder);
@@ -94,30 +136,62 @@ namespace VRPhoneGUI.Services
             await _manager.ConnectAsync().ConfigureAwait(false);
 
             IsRunning = true;
-            Started?.Invoke(this, EventArgs.Empty);
+            // Started is raised by the caller after the gate is released.
         }
 
-        private async Task StopCoreAsync()
+        /// <summary>
+        /// Fully releases the current manager, servers, and console capture. Idempotent
+        /// and safe to call when nothing is running — used both by Stop and at the top
+        /// of every Start so a fresh run never stacks on a leaked one. Disposing the
+        /// old <see cref="GuiConsoleCopy"/> here (before Start makes a new one) restores
+        /// Console.Out to the true original, so the new log file actually receives output
+        /// instead of writing through a disposed writer chain.
+        /// </summary>
+        private async Task TeardownAsync()
         {
             IsRunning = false;
 
-            try { await (_manager?.DisconnectAsync() ?? Task.CompletedTask).ConfigureAwait(false); }
-            catch { /* ignore */ }
+            var manager = _manager;
             _manager = null;
+            if (manager != null)
+            {
+                try { await manager.DisconnectAsync().ConfigureAwait(false); }
+                catch { /* ignore */ }
+            }
 
             try { VRPhoneController.PrometheusMetricsNet.StopServer(); } catch { }
             try { VRPhoneController.PhonebookHttpServer.StopServer(); } catch { }
 
-            _consoleCopy?.Dispose();
+            var consoleCopy = _consoleCopy;
             _consoleCopy = null;
-
-            Stopped?.Invoke(this, EventArgs.Empty);
+            try { consoleCopy?.Dispose(); } catch { }
         }
+
+        // Completion events run on a worker thread; the GUI handlers hop to the UI
+        // thread themselves. Swallow exceptions (e.g. Dispatcher already shutting down
+        // during window close) so a late event can't fault the background task.
+        private void RaiseStarted()      { try { Started?.Invoke(this, EventArgs.Empty); } catch { } }
+        private void RaiseStopped()      { try { Stopped?.Invoke(this, EventArgs.Empty); } catch { } }
+        private void RaiseStartFailed(string msg) { try { StartFailed?.Invoke(msg); } catch { } }
 
         public void Dispose()
         {
-            if (IsRunning)
-                StopCoreAsync().Wait(5000);
+            // Runs on the UI thread at window close. Do NOT block the UI thread on the
+            // gate: an in-flight Start/Stop that already released the gate may still be
+            // marshalling a completion event to this same UI thread, and blocking here
+            // would deadlock. Tear down on a worker (Teardown raises no UI events), bound
+            // the wait, and take the gate only if it is free so we don't corrupt an
+            // in-flight op's manager/console state.
+            try
+            {
+                Task.Run(async () =>
+                {
+                    bool acquired = await _gate.WaitAsync(3000).ConfigureAwait(false);
+                    try { await TeardownAsync().ConfigureAwait(false); }
+                    finally { if (acquired) _gate.Release(); }
+                }).Wait(5000);
+            }
+            catch { /* best-effort shutdown */ }
         }
     }
 }

@@ -215,8 +215,26 @@ namespace VRPhoneController
                 while (!mqttClient.IsConnected && !_intentionalDisconnect)
                 {
                     await Task.Delay(delayMs);
+
+                    // Re-check after the backoff sleep: a DisconnectAsync (service
+                    // restart/shutdown) during the delay must abort the reconnect, or
+                    // this client would come back to life and resubscribe alongside the
+                    // freshly built manager — two live sessions, every command twice.
+                    if (_intentionalDisconnect) break;
+
                     Console.WriteLine($"MQTT reconnect attempt (backoff {delayMs}ms)...");
                     await TryConnect();
+
+                    // If a disconnect was requested while TryConnect ran, undo it and stop
+                    // before resubscribing — never leave an intentionally-dead client subscribed.
+                    if (_intentionalDisconnect)
+                    {
+                        if (mqttClient.IsConnected)
+                        {
+                            try { await mqttClient.DisconnectAsync(); } catch { /* ignore */ }
+                        }
+                        break;
+                    }
 
                     if (mqttClient.IsConnected)
                     {
@@ -1314,6 +1332,22 @@ namespace VRPhoneController
                 return;
             }
 
+            // Stale-attempt guard: a late "ended" for an outgoing attempt that has since
+            // been superseded by a newer attempt must not tear down / overwrite the call
+            // that is now live. Without this, a cancelled dial's delayed callback (or, in
+            // the field, a leaked second controller's no-answer timeout) emitted ended+idle
+            // over an active call and the prop showed it as ended. attemptId 0 = incoming/
+            // unknown direction, which has no newer-attempt notion and is left to the
+            // time-based dedupe below.
+            if (attemptId.HasValue && attemptId.Value != 0
+                && attemptId.Value != _activeOutgoingAttemptId
+                && (_outgoingAttemptInFlight || IsCallSessionActive))
+            {
+                if (debugMode)
+                    Console.WriteLine($"[ENDED] Suppressing stale ended for attempt {attemptId.Value} (current outgoing={_activeOutgoingAttemptId}, inFlight={_outgoingAttemptInFlight}, active={IsCallSessionActive}).");
+                return;
+            }
+
             var endedNumber =
                 !string.IsNullOrWhiteSpace(number) ? number :
                 !string.IsNullOrWhiteSpace(activeCallNumber) ? activeCallNumber :
@@ -1716,7 +1750,11 @@ namespace VRPhoneController
 
         private void HangupActive()
         {
+            // Snapshot the number and its owning attempt together so the ended event we
+            // emit in the finally block reports the call we are actually tearing down —
+            // not a number/attempt pair that drifted apart if state moved on meanwhile.
             string lastNumber = activeCallNumber ?? "unknown";
+            int attemptSnapshot = _activeOutgoingAttemptId;
             bool endedByReject = false;
             var now = DateTime.UtcNow;
 
@@ -1767,7 +1805,12 @@ namespace VRPhoneController
                 else if (isInProgressOutgoing)
                 {
                     BumpOutgoingCooldown("cancel requested", _cancelCooldown);
-                    userAgent.Cancel();
+                    // Cancel can throw or no-op if the INVITE transaction has already
+                    // moved past the cancellable window; fall back to Hangup so a
+                    // half-set-up outgoing call is still torn down (mirrors the no-answer
+                    // timeout path) instead of being left as an un-endable zombie.
+                    try { userAgent.Cancel(); }
+                    catch { try { userAgent.Hangup(); } catch { /* ignore */ } }
                 }
                 else
                 {
@@ -1782,6 +1825,15 @@ namespace VRPhoneController
                     {
                         RejectPendingIncoming();
                     }
+                    else if (_outgoingAttemptInFlight || IsCallSessionActive)
+                    {
+                        // An outgoing attempt is mid-setup (SIP UA not yet reporting
+                        // IsCalling/IsRinging) or a session exists that the UA state
+                        // missed. The CTS cancel above signals the dial task; force a
+                        // Hangup too so nothing can survive an "end" command.
+                        BumpOutgoingCooldown("cancel in-flight", _cancelCooldown);
+                        try { userAgent.Hangup(); } catch { /* ignore */ }
+                    }
                 }
             }
             catch (Exception ex)
@@ -1791,7 +1843,7 @@ namespace VRPhoneController
             finally
             {
                 if (!endedByReject)
-                    EmitEndedOnce(lastNumber, _activeOutgoingAttemptId);
+                    EmitEndedOnce(lastNumber, attemptSnapshot);
 
                 CleanupActiveSession();
             }
