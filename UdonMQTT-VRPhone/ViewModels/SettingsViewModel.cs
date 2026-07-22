@@ -82,6 +82,11 @@ namespace VRPhoneGUI.ViewModels
             get => _config.PlayerName ?? "";
             set { _config.PlayerName = value; OnPropertyChanged(); Dirty(); }
         }
+        public bool RequireDiscoveredPhone
+        {
+            get => _config.RequireDiscoveredPhone;
+            set { _config.RequireDiscoveredPhone = value; OnPropertyChanged(); Dirty(); }
+        }
 
         // ── SIP ───────────────────────────────────────────────────────────────
         public string SipServer

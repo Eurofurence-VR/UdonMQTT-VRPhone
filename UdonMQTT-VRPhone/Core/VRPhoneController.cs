@@ -110,6 +110,10 @@ namespace VRPhoneController
         public event Action<DiscoveredPhone, bool>? OnPhoneDiscovered;
 
         private volatile bool _mqttOnline = false;
+
+        // SIP registration lifecycle (deferred while no phone is matched when RequireDiscoveredPhone is set)
+        private readonly object _regLock = new object();
+        private bool _sipRegStarted = false;
         private readonly object _sipOfflineLock = new object();
 
         // ---- Command events
@@ -393,6 +397,17 @@ namespace VRPhoneController
                         {
                             var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.ServiceUnavailable, null);
                             await sipTransport.SendResponseAsync(resp);
+                            return;
+                        }
+
+                        // No ingame phone matched yet: nobody could see or answer the call,
+                        // so tell the PBX we're not here instead of ringing into the void.
+                        if (config.RequireDiscoveredPhone && !HasMatchedPhone)
+                        {
+                            if (debugMode) Console.WriteLine("[INCOMING] Rejecting INVITE (480): no ingame phone matched.");
+                            var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.TemporarilyUnavailable, null);
+                            await sipTransport.SendResponseAsync(resp);
+                            PrometheusMetricsNet.IncrementSipInviteRejectedNoPhone();
                             return;
                         }
 
@@ -695,11 +710,58 @@ namespace VRPhoneController
             
 
             // Start SIP registration loop after MQTT is up (so we can log errors).
+            // With RequireDiscoveredPhone the extension is only registered while an
+            // ingame phone is matched, so the PBX can route calls to another instance.
             if (regUserAgent != null)
             {
-                try { regUserAgent.Start(); }
-                catch (Exception ex) { Console.WriteLine($"Failed to start SIP registration: {ex.Message}"); }
-                Console.WriteLine("SIP registration started.");
+                if (config.RequireDiscoveredPhone && !HasMatchedPhone)
+                    Console.WriteLine("[DISCOVERY] RequireDiscoveredPhone: SIP registration deferred until an ingame phone matches.");
+                else
+                    StartSipRegistration();
+            }
+        }
+
+        private bool HasMatchedPhone
+        {
+            get { lock (_discoveryLock) { return _activeDiscoveredUuid != null; } }
+        }
+
+        private void StartSipRegistration()
+        {
+            if (regUserAgent == null) return;
+            lock (_regLock)
+            {
+                if (_sipRegStarted) return;
+                try
+                {
+                    regUserAgent.Start();
+                    _sipRegStarted = true;
+                    Console.WriteLine("SIP registration started.");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Failed to start SIP registration: {ex.Message}");
+                }
+            }
+        }
+
+        private void StopSipRegistration(string reason)
+        {
+            if (regUserAgent == null) return;
+            lock (_regLock)
+            {
+                if (!_sipRegStarted) return;
+                try
+                {
+                    // Sends a zero-expiry REGISTER so the PBX drops us immediately.
+                    regUserAgent.Stop();
+                    Console.WriteLine($"SIP registration stopped ({reason}).");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Failed to stop SIP registration: {ex.Message}");
+                }
+                _sipRegStarted = false;
             }
         }
 
@@ -710,7 +772,7 @@ namespace VRPhoneController
             catch (Exception ex) { Console.WriteLine($"Failed to disconnect (MQTT): {ex.Message}"); }
 
             CancelIdleDelay();
-            try { regUserAgent?.Stop(); } catch { /* ignore */ }
+            StopSipRegistration("shutdown");
             try { sipTransport.Shutdown(); } catch { /* ignore */ }
             try { (sipTransport as IDisposable)?.Dispose(); } catch { /* ignore */ }
             try { dtmfGenerator.Dispose(); } catch { }
@@ -796,6 +858,7 @@ namespace VRPhoneController
                 Console.WriteLine($"[DISCOVERY] Phone '{phone.Uuid}' activePlayer='{phone.ActivePlayer}' match={isOurs}");
 
             bool switchTopics = false;
+            bool lostMatch = false;
 
             lock (_discoveryLock)
             {
@@ -824,6 +887,7 @@ namespace VRPhoneController
                     // Phone we were matched to is no longer ours (player changed)
                     _activeDiscoveredUuid = null;
                     StopDiscoveryWatchdog();
+                    lostMatch = true;
                     if (debugMode)
                         Console.WriteLine($"[DISCOVERY] Phone '{phone.Uuid}' is no longer matched to us.");
                 }
@@ -831,6 +895,14 @@ namespace VRPhoneController
 
             if (switchTopics)
                 _ = SwitchToDiscoveredTopics(phone);
+
+            if (config.RequireDiscoveredPhone)
+            {
+                if (isOurs)
+                    StartSipRegistration();      // no-op if already registered
+                else if (lostMatch)
+                    StopSipRegistration("phone unmatched");
+            }
 
             try { OnPhoneDiscovered?.Invoke(phone, isOurs); } catch { }
         }
@@ -878,6 +950,9 @@ namespace VRPhoneController
                 deadUuid = uuid;
                 deadPhone = phone;
             }
+
+            if (config.RequireDiscoveredPhone)
+                StopSipRegistration("discovery timeout");
 
             // Fire event outside lock to avoid potential deadlocks.
             try { OnPhoneDiscovered?.Invoke(deadPhone ?? new DiscoveredPhone { Uuid = deadUuid }, false); } catch { }

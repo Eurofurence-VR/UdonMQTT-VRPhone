@@ -585,7 +585,11 @@
                                                   IsChecked="{Binding AutoStartOnLaunch}"
                                                   Margin="0,0,20,0"/>
                                         <CheckBox Content="Publish console logs to MQTT (&lt;baseTopic&gt;/logs)"
-                                                  IsChecked="{Binding LogsToMqtt}"/>
+                                                  IsChecked="{Binding LogsToMqtt}"
+                                                  Margin="0,0,20,0"/>
+                                        <CheckBox Content="Require matched ingame phone (defer SIP until discovery)"
+                                                  IsChecked="{Binding RequireDiscoveredPhone}"
+                                                  ToolTip="Reject incoming calls (480) and only register the SIP extension while an ingame phone is discovery-matched to this player."/>
                                     </StackPanel>
                                 </Grid>
                             </GroupBox>

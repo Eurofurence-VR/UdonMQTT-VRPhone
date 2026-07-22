@@ -99,6 +99,10 @@ namespace VRPhoneController
             "vrphone_sip_invite_rejected_busy_total",
             "Total number of inbound INVITEs rejected with busy (486).");
 
+        private static readonly Counter SipInviteRejectedNoPhoneTotal = Metrics.CreateCounter(
+            "vrphone_sip_invite_rejected_no_phone_total",
+            "Total number of inbound INVITEs rejected with temporarily unavailable (480) because no ingame phone is matched.");
+
         private static readonly Counter CallsStartedTotal = Metrics.CreateCounter(
             "vrphone_calls_started_total",
             "Total number of calls that entered incall state.");
@@ -219,6 +223,8 @@ namespace VRPhoneController
         public static void IncrementSipInviteOut() => SipInviteOutTotal.Inc();
 
         public static void IncrementSipInviteRejectedBusy() => SipInviteRejectedBusyTotal.Inc();
+
+        public static void IncrementSipInviteRejectedNoPhone() => SipInviteRejectedNoPhoneTotal.Inc();
 
         // Call state machine
         public static void SetCallActive(bool active)

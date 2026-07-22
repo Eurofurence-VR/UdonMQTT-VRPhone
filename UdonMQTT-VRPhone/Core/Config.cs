@@ -17,6 +17,7 @@ namespace VRPhoneController
 
         // ---- Ingame config
         public string PlayerName { get; set; } = "VR Phone"; // used for display and as part of MQTT topic as md5hash of name, e.g. "udonmqtt/vrphone/5d41402abc4b2a76b9719d911017c592" (for "hello")
+        public bool RequireDiscoveredPhone { get; set; }     // reject inbound INVITEs (480) and defer SIP registration until an ingame phone is discovery-matched
         // ---- SIP (SIPSorcery)
         public string? SipServer { get; set; }           // hostname/IP of your PBX (e.g. "pbx.local" or "1.2.3.4")
         public int SipPort { get; set; }                 // typically 5060 (UDP/TCP) or 5061 (TLS)
@@ -76,6 +77,7 @@ namespace VRPhoneController
 
                 // ---- Ingame defaults
                 PlayerName = "VR Phone",
+                RequireDiscoveredPhone = false,
 
                 // ---- SIP defaults
                 SipServer = "localhost",
@@ -333,6 +335,7 @@ namespace VRPhoneController
             TryRead(root, "Port", e => config.Port = e.GetInt32());
             TryRead(root, "IngameBaseTopic", e => config.IngameBaseTopic = e.GetString());
             TryRead(root, "PlayerName", e => config.PlayerName = e.GetString() ?? config.PlayerName);
+            TryRead(root, "RequireDiscoveredPhone", e => config.RequireDiscoveredPhone = e.GetBoolean());
             TryRead(root, "SipServer", e => config.SipServer = e.GetString());
             TryRead(root, "SipPort", e => config.SipPort = e.GetInt32());
             TryRead(root, "SipDomain", e => config.SipDomain = e.GetString());
