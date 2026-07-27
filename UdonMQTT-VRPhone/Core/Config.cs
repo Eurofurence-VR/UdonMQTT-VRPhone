@@ -64,6 +64,41 @@ namespace VRPhoneController
         public int PhonebookHttpPort { get; set; }
 
         /// <summary>
+        /// Settings a running VRPhoneManager can take over live via ApplyConfig.
+        /// Everything else requires a service restart to take effect.
+        /// </summary>
+        public static readonly HashSet<string> HotProperties = new()
+        {
+            nameof(RingingFile), nameof(RingtoneFile), nameof(HangupFile), nameof(SoundVolume),
+            nameof(DebugMode), nameof(LogsToMqtt), nameof(SipDisplayName),
+            nameof(ConferenceEnabled), nameof(ConferenceRoom), nameof(ConferenceInviteExtension),
+            nameof(PhonebookEntries),
+        };
+
+        /// <summary>Settings that only affect the GUI application itself, never the running service.</summary>
+        public static readonly HashSet<string> GuiOnlyProperties = new()
+        {
+            nameof(AutoStartOnLaunch),
+        };
+
+        public Config Clone()
+            => JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(this))!;
+
+        /// <summary>Names of public properties whose values differ between the two configs.</summary>
+        public static List<string> Diff(Config a, Config b)
+        {
+            var changed = new List<string>();
+            foreach (var prop in typeof(Config).GetProperties(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                string va = JsonSerializer.Serialize(prop.GetValue(a));
+                string vb = JsonSerializer.Serialize(prop.GetValue(b));
+                if (va != vb) changed.Add(prop.Name);
+            }
+            return changed;
+        }
+
+        /// <summary>
         /// Central place for all default values.
         /// When adding new config properties, define their defaults here.
         /// </summary>

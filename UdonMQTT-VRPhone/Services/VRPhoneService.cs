@@ -19,6 +19,13 @@ namespace VRPhoneGUI.Services
 
         public bool IsRunning { get; private set; }
 
+        /// <summary>
+        /// The running manager's own config snapshot (null while stopped). Hot-applies via
+        /// <see cref="ApplyHotConfig"/> update it, so diffing a saved config against it yields
+        /// exactly the changes that still need a service restart.
+        /// </summary>
+        public VRPhoneController.Config? RunningConfig { get; private set; }
+
         public event Action<string>?  LogLine;
         public event EventHandler?    Started;
         public event EventHandler?    Stopped;
@@ -33,6 +40,24 @@ namespace VRPhoneGUI.Services
         public void Start(VRPhoneController.Config config)
         {
             if (IsRunning) return;
+            RunStartTask(config, skipIfRunning: true);
+        }
+
+        /// <summary>Stops (if running) and starts with the given config, under the same gate.</summary>
+        public void Restart(VRPhoneController.Config config)
+            => RunStartTask(config, skipIfRunning: false);
+
+        /// <summary>Pushes hot-reloadable settings into the running manager. Returns false when not running.</summary>
+        public bool ApplyHotConfig(VRPhoneController.Config config)
+        {
+            var manager = _manager;
+            if (manager == null || !IsRunning) return false;
+            manager.ApplyConfig(config.Clone());
+            return true;
+        }
+
+        private void RunStartTask(VRPhoneController.Config config, bool skipIfRunning)
+        {
             Task.Run(async () =>
             {
                 bool started = false;
@@ -41,7 +66,7 @@ namespace VRPhoneGUI.Services
                 await _gate.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    if (IsRunning) return;
+                    if (skipIfRunning && IsRunning) return;
                     await StartCoreAsync(config).ConfigureAwait(false);
                     started = true;
                 }
@@ -85,6 +110,11 @@ namespace VRPhoneGUI.Services
             // loop still running); building a second one on top of it is exactly what
             // produced duplicate commands and double-emitted call state.
             await TeardownAsync().ConfigureAwait(false);
+
+            // The service owns its own snapshot: GUI edits only reach a running manager
+            // through ApplyHotConfig or a restart, never by mutating a shared object.
+            config = config.Clone();
+            RunningConfig = config;
 
             // ---- Log file setup ----
             string storageFolder = ConfigService.DataDir;
@@ -150,6 +180,7 @@ namespace VRPhoneGUI.Services
         private async Task TeardownAsync()
         {
             IsRunning = false;
+            RunningConfig = null;
 
             var manager = _manager;
             _manager = null;

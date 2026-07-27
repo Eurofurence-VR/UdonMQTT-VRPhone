@@ -10,6 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Suppress nullable warnings from verbatim-copied Core/ files -->
     <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8625;CS8765</NoWarn>
+    <Version>0.4.0</Version>
     <AssemblyName>UdonMQTT-VRPhone</AssemblyName>
     <RootNamespace>VRPhoneGUI</RootNamespace>
     <StartupObject>VRPhoneGUI.App</StartupObject>

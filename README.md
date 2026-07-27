@@ -72,6 +72,8 @@ Metrics are fetched from the Prometheus endpoint exposed by the VRPhone service 
 
 All settings are edited in-app. Changes are not applied until **Save** is clicked. Unsaved changes are indicated in the status bar.
 
+While the service is running, **Save** applies hot-reloadable settings immediately: sound files (ringing, ringtone, hangup), volume, debug mode, log mirroring, SIP display name, conference settings, and the phonebook. A ringtone or ringback loop that is currently playing picks up a changed file or volume on the spot. All other settings (MQTT connection, topics, player name, SIP connection, audio devices, HTTP endpoints) stay pending: the status bar lists them and offers a **Restart Service** button - the service restarts in-app, the application does not need to be closed.
+
 | Group | Settings |
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, auto-start on launch |
@@ -84,9 +86,11 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 ---
 
-## Phone Discovery
+## Topics and Phone Discovery
 
-The controller uses MQTT to discover in-world phone props automatically. When a VRChat avatar with the UdonMQTT phone behaviour loads, it publishes its UUID to a discovery topic under the configured base topic. The controller picks this up, matches it to the correct prop, and routes all subsequent call signalling to that UUID's subtopic. The discovery watchdog expires stale entries after 120 seconds.
+All signalling topics are derived at startup from the configured base topic and the md5 hash of `PlayerName` (`{base}/command/{md5}`, `{base}/state/{md5}`, and so on) - the same hash the in-world prop computes from the local display name. `PlayerName` must therefore exactly match the in-game display name, including case.
+
+Discovery is presence-only: the in-world prop periodically announces itself on `{base}/discovery/{md5}`, which the controller uses to match the active phone, gate SIP registration (`RequireDiscoveredPhone`), and expire dead props via a 120-second watchdog. If a matched prop announces topics that differ from the computed ones (a `PlayerName` mismatch), the controller logs a warning instead of switching - fix the config rather than relying on discovery.
 
 ---
 
@@ -137,7 +141,7 @@ Defaults written on first run:
 | `AllowUntrustedCert` | `false` | Accept untrusted certificates |
 | `IgnoreCertErrors` | `false` | Ignore all certificate errors |
 | `IngameBaseTopic` | `udonmqtt/vrphone` | Base MQTT topic prefix |
-| `PlayerName` | `VR Phone` | Display name used in MQTT discovery |
+| `PlayerName` | `VR Phone` | In-game display name; its md5 hash forms the signalling topics (case-sensitive) |
 | `SipServer` | `localhost` | SIP PBX hostname or IP |
 | `SipPort` | `5060` | SIP port (5060 UDP/TCP, 5061 TLS) |
 | `SipDomain` | `localhost` | SIP domain / realm |

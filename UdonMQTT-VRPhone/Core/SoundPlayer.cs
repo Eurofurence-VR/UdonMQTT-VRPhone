@@ -95,6 +95,15 @@ namespace VRPhoneController
             }
         }
 
+        public void SetLoopVolume(float volume)
+        {
+            lock (_lock)
+            {
+                if (_loopReader is AudioFileReader afr)
+                    afr.Volume = Clamp01(volume);
+            }
+        }
+
         public void StopAll()
         {
             StopLoop();

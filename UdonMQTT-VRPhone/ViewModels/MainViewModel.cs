@@ -41,7 +41,8 @@ namespace VRPhoneGUI.ViewModels
         public MainViewModel()
         {
             _configService = new ConfigService();
-            Settings       = new SettingsViewModel(_configService);
+            _service       = new VRPhoneService();
+            Settings       = new SettingsViewModel(_configService, _service);
             var config     = Settings.GetConfig();
 
             Status = new StatusViewModel(
@@ -58,8 +59,6 @@ namespace VRPhoneGUI.ViewModels
                     Status.UpdateEndpoint(Settings.PrometheusMetricsHost, Settings.PrometheusMetricsPort);
                 }
             };
-
-            _service = new VRPhoneService();
 
             Phonebook = new PhonebookViewModel(_configService);
 

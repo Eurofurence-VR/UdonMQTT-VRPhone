@@ -10,6 +10,7 @@ namespace VRPhoneGUI.ViewModels
     public class SettingsViewModel : ViewModelBase
     {
         private readonly ConfigService _configService;
+        private readonly VRPhoneService _service;
         private VRPhoneController.Config _config;
 
         // ── Status ────────────────────────────────────────────────────────────
@@ -26,6 +27,18 @@ namespace VRPhoneGUI.ViewModels
             get => _statusMessage;
             private set => SetField(ref _statusMessage, value);
         }
+
+        private string _restartPendingSummary = "";
+        public string RestartPendingSummary
+        {
+            get => _restartPendingSummary;
+            private set
+            {
+                if (SetField(ref _restartPendingSummary, value))
+                    OnPropertyChanged(nameof(IsRestartPending));
+            }
+        }
+        public bool IsRestartPending => !string.IsNullOrEmpty(_restartPendingSummary);
 
         private readonly HashSet<string> _changedProperties = new();
         public IReadOnlySet<string> ChangedProperties => _changedProperties;
@@ -242,14 +255,20 @@ namespace VRPhoneGUI.ViewModels
         public List<string> RecordingDeviceOptions { get; } = new();
 
         // ── Commands ──────────────────────────────────────────────────────────
-        public RelayCommand SaveCommand          { get; }
-        public RelayCommand ReloadCommand        { get; }
-        public RelayCommand ResetDefaultsCommand { get; }
+        public RelayCommand SaveCommand           { get; }
+        public RelayCommand ReloadCommand         { get; }
+        public RelayCommand ResetDefaultsCommand  { get; }
+        public RelayCommand RestartServiceCommand { get; }
 
-        public SettingsViewModel(ConfigService configService)
+        public SettingsViewModel(ConfigService configService, VRPhoneService service)
         {
             _configService = configService;
+            _service       = service;
             _config        = configService.LoadConfig();
+
+            // A stopped service has no pending-restart state; the next Start picks up
+            // the latest saved config anyway.
+            _service.Stopped += (_, _) => RestartPendingSummary = "";
 
             // Populate audio device lists for ComboBox hint
             try
@@ -268,9 +287,10 @@ namespace VRPhoneGUI.ViewModels
             }
             catch { /* no devices */ }
 
-            SaveCommand          = new RelayCommand(Save);
-            ReloadCommand        = new RelayCommand(Reload);
-            ResetDefaultsCommand = new RelayCommand(ResetDefaults);
+            SaveCommand           = new RelayCommand(Save);
+            ReloadCommand         = new RelayCommand(Reload);
+            ResetDefaultsCommand  = new RelayCommand(ResetDefaults);
+            RestartServiceCommand = new RelayCommand(RestartService, () => _service.IsRunning);
         }
 
         public VRPhoneController.Config GetConfig() => _config;
@@ -289,8 +309,37 @@ namespace VRPhoneGUI.ViewModels
             _configService.SaveConfig(_config);
             _changedProperties.Clear();
             HasUnsavedChanges = false;
-            StatusMessage     = "Saved. Restart the service for changes to take effect.";
             OnPropertyChanged(nameof(ChangedProperties));
+
+            var running = _service.RunningConfig;
+            if (running == null)
+            {
+                RestartPendingSummary = "";
+                StatusMessage = "Saved.";
+                return;
+            }
+
+            // Diff against the running manager's snapshot: hot settings apply live,
+            // the rest stays pending until the service is restarted.
+            var diff = VRPhoneController.Config.Diff(running, _config)
+                .Where(p => !VRPhoneController.Config.GuiOnlyProperties.Contains(p))
+                .ToList();
+            var hot     = diff.Where(p => VRPhoneController.Config.HotProperties.Contains(p)).ToList();
+            var restart = diff.Where(p => !VRPhoneController.Config.HotProperties.Contains(p)).ToList();
+
+            if (hot.Count > 0)
+                _service.ApplyHotConfig(_config);
+
+            RestartPendingSummary = restart.Count == 0 ? "" :
+                "Service restart required for: " + string.Join(", ", restart);
+            StatusMessage = hot.Count > 0 ? $"Saved, {hot.Count} setting(s) applied live." : "Saved.";
+        }
+
+        private void RestartService()
+        {
+            RestartPendingSummary = "";
+            StatusMessage = "Restarting service…";
+            _service.Restart(_config);
         }
 
         private void Reload()

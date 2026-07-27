@@ -19,15 +19,15 @@ namespace VRPhoneController
         private readonly IMqttClient mqttClient;
         private readonly MqttClientOptions mqttOptions;
 
-        private string stateTopic;
-        private string commandTopic;
-        private string ackTopic;
-        private string errorTopic;
-        private string dtmfTopic;
+        private readonly string stateTopic;
+        private readonly string commandTopic;
+        private readonly string ackTopic;
+        private readonly string errorTopic;
+        private readonly string dtmfTopic;
         private readonly string discoveryTopic;
         private readonly string logsTopic;
 
-        private readonly bool debugMode;
+        private volatile bool debugMode;
         private readonly Config config;
 
         private static readonly JsonSerializerOptions JsonNoNullOptions = new JsonSerializerOptions
@@ -153,14 +153,19 @@ namespace VRPhoneController
             soundPlayer = new SoundPlayer(_resolvedPlaybackIndex);
 
             // ---- Topics
-            commandTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/command" : $"{config.IngameBaseTopic.TrimEnd('/')}/command";
-            stateTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/state" : $"{config.IngameBaseTopic.TrimEnd('/')}/state";
-            ackTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/ack" : $"{config.IngameBaseTopic.TrimEnd('/')}/ack";
-            errorTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/error" : $"{config.IngameBaseTopic.TrimEnd('/')}/error";
-            dtmfTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/dtmf" : $"{config.IngameBaseTopic.TrimEnd('/')}/dtmf";
-            discoveryTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/discovery/#" : $"{config.IngameBaseTopic.TrimEnd('/')}/discovery/#";
-            // Logs topic stays bound to the configured base topic (not switched on discovery).
-            logsTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone/logs" : $"{config.IngameBaseTopic.TrimEnd('/')}/logs";
+            // Built once from md5(PlayerName) — the same hash the ingame prop computes from the
+            // local display name — so the helper is reachable before any discovery round-trip.
+            // Discovery is presence-only; a mismatch between announced and computed topics means
+            // PlayerName does not exactly match the ingame name (md5 is case-sensitive).
+            var baseTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic) ? "udonmqtt/vrphone" : config.IngameBaseTopic.TrimEnd('/');
+            var playerHash = Md5Hex(config.PlayerName ?? "");
+            commandTopic = $"{baseTopic}/command/{playerHash}";
+            stateTopic = $"{baseTopic}/state/{playerHash}";
+            ackTopic = $"{baseTopic}/ack/{playerHash}";
+            errorTopic = $"{baseTopic}/error/{playerHash}";
+            dtmfTopic = $"{baseTopic}/dtmf/{playerHash}";
+            discoveryTopic = $"{baseTopic}/discovery/#";
+            logsTopic = $"{baseTopic}/logs";
 
             // ---- MQTT
             var factory = new MqttClientFactory();
@@ -699,6 +704,55 @@ namespace VRPhoneController
             }
         }
 
+        /// <summary>
+        /// Takes over the hot-reloadable settings (Config.HotProperties) from a fresh config.
+        /// Everything else keeps the values the manager was started with. If a ringtone or
+        /// ringback loop is playing, it picks up a changed file or volume immediately.
+        /// </summary>
+        public void ApplyConfig(Config fresh)
+        {
+            string? oldRingtone = config.RingtoneFile;
+            string? oldRinging = config.RingingFile;
+            float oldVolume = config.SoundVolume;
+
+            config.RingingFile = fresh.RingingFile;
+            config.RingtoneFile = fresh.RingtoneFile;
+            config.HangupFile = fresh.HangupFile;
+            config.SoundVolume = fresh.SoundVolume;
+            config.DebugMode = fresh.DebugMode;
+            config.LogsToMqtt = fresh.LogsToMqtt;
+            config.SipDisplayName = fresh.SipDisplayName;
+            config.ConferenceEnabled = fresh.ConferenceEnabled;
+            config.ConferenceRoom = fresh.ConferenceRoom;
+            config.ConferenceInviteExtension = fresh.ConferenceInviteExtension;
+            config.PhonebookEntries = fresh.PhonebookEntries;
+            debugMode = fresh.DebugMode;
+
+            var loopKind = _currentLoop;
+            if (loopKind != null)
+            {
+                var (newFile, oldFile) = loopKind switch
+                {
+                    "incoming" => (config.RingtoneFile, oldRingtone),
+                    "ringing"  => (config.RingingFile, oldRinging),
+                    _          => ((string?)null, (string?)null)
+                };
+
+                if (!string.Equals(newFile, oldFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    soundPlayer.StopLoop();
+                    if (!string.IsNullOrWhiteSpace(newFile))
+                        soundPlayer.StartLoop(newFile, config.SoundVolume);
+                }
+                else if (config.SoundVolume != oldVolume)
+                {
+                    soundPlayer.SetLoopVolume(config.SoundVolume);
+                }
+            }
+
+            Console.WriteLine("[CONFIG] Live settings applied.");
+        }
+
         public async Task ConnectAsync()
         {
             await TryConnect();
@@ -857,7 +911,7 @@ namespace VRPhoneController
             if (debugMode)
                 Console.WriteLine($"[DISCOVERY] Phone '{phone.Uuid}' activePlayer='{phone.ActivePlayer}' match={isOurs}");
 
-            bool switchTopics = false;
+            bool newMatch = false;
             bool lostMatch = false;
 
             lock (_discoveryLock)
@@ -879,7 +933,7 @@ namespace VRPhoneController
                         _activeDiscoveredUuid = phone.Uuid;
                         Console.WriteLine($"[DISCOVERY] Matched phone '{phone.Uuid}' for player '{config.PlayerName}'");
                         RestartDiscoveryWatchdog();
-                        switchTopics = true;
+                        newMatch = true;
                     }
                 }
                 else if (string.Equals(_activeDiscoveredUuid, phone.Uuid, StringComparison.OrdinalIgnoreCase))
@@ -893,8 +947,17 @@ namespace VRPhoneController
                 }
             }
 
-            if (switchTopics)
-                _ = SwitchToDiscoveredTopics(phone);
+            if (newMatch)
+            {
+                WarnOnTopicMismatch(phone);
+
+                // Send reset to synchronize state with the newly matched phone
+                EmitEvent(new VRPhoneEvent
+                {
+                    EventName = "reset",
+                    Number = "_"
+                });
+            }
 
             if (config.RequireDiscoveredPhone)
             {
@@ -958,49 +1021,27 @@ namespace VRPhoneController
             try { OnPhoneDiscovered?.Invoke(deadPhone ?? new DiscoveredPhone { Uuid = deadUuid }, false); } catch { }
         }
 
-        private async Task SwitchToDiscoveredTopics(DiscoveredPhone phone)
+        /// <summary>
+        /// Topics are fixed at startup from md5(PlayerName); if the matched phone announces
+        /// different ones, the config PlayerName does not exactly match the ingame display name.
+        /// </summary>
+        private void WarnOnTopicMismatch(DiscoveredPhone phone)
         {
-            try
-            {
-                var oldCommandTopic = commandTopic;
+            bool commandOk = string.IsNullOrWhiteSpace(phone.CommandTopic) ||
+                             string.Equals(phone.CommandTopic, commandTopic, StringComparison.Ordinal);
+            bool stateOk = string.IsNullOrWhiteSpace(phone.StateTopic) ||
+                           string.Equals(phone.StateTopic, stateTopic, StringComparison.Ordinal);
+            if (commandOk && stateOk) return;
 
-                // Update command and state topics from discovery payload
-                if (!string.IsNullOrWhiteSpace(phone.CommandTopic))
-                    commandTopic = phone.CommandTopic!;
-
-                if (!string.IsNullOrWhiteSpace(phone.StateTopic))
-                    stateTopic = phone.StateTopic!;
-
-                // Derive ack/error/dtmf from the same base + UUID pattern
-                var baseTopic = string.IsNullOrWhiteSpace(config.IngameBaseTopic)
-                    ? "udonmqtt/vrphone"
-                    : config.IngameBaseTopic.TrimEnd('/');
-
-                ackTopic = $"{baseTopic}/ack/{phone.Uuid}";
-                errorTopic = $"{baseTopic}/error/{phone.Uuid}";
-                dtmfTopic = $"{baseTopic}/dtmf/{phone.Uuid}";
-
-                // Resubscribe: unsubscribe old command topic, subscribe to new one
-                if (!string.Equals(oldCommandTopic, commandTopic, StringComparison.OrdinalIgnoreCase))
-                {
-                    try { await mqttClient.UnsubscribeAsync(oldCommandTopic).ConfigureAwait(false); } catch { }
-                    await mqttClient.SubscribeAsync(commandTopic).ConfigureAwait(false);
-                }
-
-                Console.WriteLine($"[DISCOVERY] Topics switched -> command='{commandTopic}' state='{stateTopic}'");
-
-                // Send reset to synchronize state with the newly discovered phone
-                EmitEvent(new VRPhoneEvent
-                {
-                    EventName = "reset",
-                    Number = "_"
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DISCOVERY] Failed to switch topics: {ex.Message}");
-            }
+            Console.WriteLine(
+                $"[DISCOVERY] WARNING: matched phone announced command='{phone.CommandTopic}' state='{phone.StateTopic}' " +
+                $"but this helper uses command='{commandTopic}' state='{stateTopic}'. " +
+                $"The phone will NOT be reachable. Check that PlayerName '{config.PlayerName}' exactly matches " +
+                $"the ingame display name (the topic hash is case-sensitive).");
         }
+
+        private static string Md5Hex(string input)
+            => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
 
         private void PlayLocalDtmfFeedback(char digit, int toneMs = 120, int gapMs = 40)
         {

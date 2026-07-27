@@ -862,9 +862,19 @@
                                 <TextBlock Text="{Binding StatusMessage}" FontSize="12"
                                            Foreground="{StaticResource MutedBrush}"
                                            VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding RestartPendingSummary}" FontSize="12"
+                                           Foreground="{StaticResource WarningBrush}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                           ToolTip="{Binding RestartPendingSummary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Restart Service"
+                                        Command="{Binding RestartServiceCommand}"
+                                        Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}"
+                                        Margin="0,0,8,0"/>
                                 <Button Content="Reset Defaults"
                                         Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ResetDefaultsCommand}"
