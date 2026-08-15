@@ -397,11 +397,16 @@ namespace VRPhoneController
                     {
                         PrometheusMetricsNet.IncrementSipInviteIn();
 
+                        // Hoisted above the reject paths below so each of them can log who
+                        // it turned away — a caller that never rings is still a caller.
+                        var fromUser = req?.Header?.From?.FromURI?.User;
+
                         // If MQTT is offline: reject INVITE (but keep OPTIONS alive!)
                         if (!_mqttOnline)
                         {
                             var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.ServiceUnavailable, null);
                             await sipTransport.SendResponseAsync(resp);
+                            CallHistory.AddRejected(fromUser, CallOutcome.Offline);
                             return;
                         }
 
@@ -413,6 +418,7 @@ namespace VRPhoneController
                             var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.TemporarilyUnavailable, null);
                             await sipTransport.SendResponseAsync(resp);
                             PrometheusMetricsNet.IncrementSipInviteRejectedNoPhone();
+                            CallHistory.AddRejected(fromUser, CallOutcome.NoPhone);
                             return;
                         }
 
@@ -422,16 +428,16 @@ namespace VRPhoneController
                             var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.BusyHere, null);
                             await sipTransport.SendResponseAsync(resp);
                             PrometheusMetricsNet.IncrementSipInviteRejectedBusy();
+                            CallHistory.AddRejected(fromUser, CallOutcome.Busy);
                             return;
                         }
-
-                        var fromUser = req?.Header?.From?.FromURI?.User;
 
                         if (IsSelfUser(fromUser))
                         {
                             // Reject self-call
                             var resp = SIPResponse.GetResponse(req, SIPResponseStatusCodesEnum.BusyHere, null);
                             await sipTransport.SendResponseAsync(resp);
+                            CallHistory.AddRejected(fromUser, CallOutcome.Rejected);
                             EmitEndedOnce(fromUser);
                             return;
                         }
@@ -1230,6 +1236,7 @@ namespace VRPhoneController
                     if (ev.EventName != "dtmf" && ev.EventName != "sipmsg")
                     {
                         PrometheusMetricsNet.SetCallState(ev.EventName);
+                        RecordCallHistory(ev);
                         CancelIdleDelay();
                     }
                 }
@@ -1240,6 +1247,32 @@ namespace VRPhoneController
             {
                 PrometheusMetricsNet.IncrementError();
                 Console.WriteLine($"OnStatusEvent handler error: {ex.Message}");
+            }
+        }
+
+        /// <summary>Feeds the Status tab's "LAST CALLS" list off the state machine.
+        /// Attempts rejected before they ring never reach here — those are recorded
+        /// directly in the INVITE handler.</summary>
+        private static void RecordCallHistory(VRPhoneEvent ev)
+        {
+            switch (ev.EventName)
+            {
+                case "incoming":
+                    CallHistory.Begin(outgoing: false, ev.Number, ev.DisplayName);
+                    break;
+                case "dialing":
+                    CallHistory.Begin(outgoing: true, ev.Number, ev.DisplayName);
+                    break;
+                case "incall":
+                    CallHistory.MarkAnswered();
+                    break;
+                // "ended" is the normal finaliser; "idle" and "reset" are belt-and-braces
+                // for the paths that skip it. CallHistory.Complete() is idempotent.
+                case "ended":
+                case "idle":
+                case "reset":
+                    CallHistory.Complete();
+                    break;
             }
         }
 

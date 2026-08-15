@@ -155,4 +155,22 @@ namespace VRPhoneGUI.Converters
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
     }
+
+    /// <summary>Call-log outcome colouring: green = talked, amber = in progress,
+    /// red = never connected (missed, busy, no ingame phone, MQTT offline).</summary>
+    public class CallOutcomeBrushConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            string outcome = value is string s ? s.ToLowerInvariant() : string.Empty;
+            return outcome switch
+            {
+                "answered" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)), // green
+                "ringing"  => new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x33)), // festival amber
+                _          => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), // red
+            };
+        }
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
 }

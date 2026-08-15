@@ -80,6 +80,14 @@ namespace VRPhoneGUI.ViewModels
         private double _lastCallDurationSeconds;
         public double LastCallDurationSeconds { get => _lastCallDurationSeconds; private set => SetField(ref _lastCallDurationSeconds, value); }
 
+        // ── Recent calls ──────────────────────────────────────────────────────
+        public ObservableCollection<CallLogEntry> RecentCalls { get; } = new();
+
+        private bool _hasRecentCalls;
+        public bool HasRecentCalls { get => _hasRecentCalls; private set => SetField(ref _hasRecentCalls, value); }
+
+        private int _callHistoryVersion = -1;
+
         // ── Log ───────────────────────────────────────────────────────────────
         public ObservableCollection<string> LogLines { get; } = new();
 
@@ -131,6 +139,10 @@ namespace VRPhoneGUI.ViewModels
 
             Application.Current.Dispatcher.Invoke(() =>
             {
+                // Read in-process, so the call list stays live even when the metrics
+                // endpoint is unavailable (port conflict) and the rest goes blank.
+                RefreshRecentCalls();
+
                 MetricsAvailable = snap.Available;
                 if (!snap.Available) return;
 
@@ -156,6 +168,65 @@ namespace VRPhoneGUI.ViewModels
             });
         }
 
+        /// <summary>Rebuilds the call list only when CallHistory actually changed —
+        /// this ticks every 2 s and a blind rebuild would fight the user's scroll.</summary>
+        private void RefreshRecentCalls()
+        {
+            int version = VRPhoneController.CallHistory.Version;
+            if (version == _callHistoryVersion) return;
+            _callHistoryVersion = version;
+
+            RecentCalls.Clear();
+            foreach (var record in VRPhoneController.CallHistory.Snapshot())
+                RecentCalls.Add(CallLogEntry.From(record));
+
+            HasRecentCalls = RecentCalls.Count > 0;
+        }
+
         public void Dispose() => _timer.Stop();
+    }
+
+    /// <summary>One row of the Status tab's "LAST CALLS" list. Pre-formatted so the
+    /// DataTemplate stays declarative, same as the bridge's subscription rows.</summary>
+    public class CallLogEntry
+    {
+        public string Time { get; init; } = "";
+        public string Direction { get; init; } = "";
+        public string Number { get; init; } = "";
+        public string Outcome { get; init; } = "";
+        public string Duration { get; init; } = "";
+        /// <summary>Shown as the row tooltip when the PBX sent a display name.</summary>
+        public string? DisplayName { get; init; }
+
+        internal static CallLogEntry From(VRPhoneController.CallRecord r) => new()
+        {
+            Time        = r.StartedLocal.ToString("HH:mm:ss"),
+            Direction   = r.Outgoing ? "out" : "in",
+            Number      = r.Number,
+            DisplayName = string.IsNullOrWhiteSpace(r.DisplayName) ? null : r.DisplayName,
+            Outcome     = Describe(r.Outcome),
+            Duration    = FormatDuration(r),
+        };
+
+        private static string Describe(VRPhoneController.CallOutcome outcome) => outcome switch
+        {
+            VRPhoneController.CallOutcome.Ringing  => "ringing",
+            VRPhoneController.CallOutcome.Answered => "answered",
+            VRPhoneController.CallOutcome.Missed   => "missed",
+            VRPhoneController.CallOutcome.NoAnswer => "no-answer",
+            VRPhoneController.CallOutcome.Busy     => "busy",
+            VRPhoneController.CallOutcome.NoPhone  => "no-phone",
+            VRPhoneController.CallOutcome.Offline  => "offline",
+            VRPhoneController.CallOutcome.Rejected => "rejected",
+            _                                      => "unknown",
+        };
+
+        private static string FormatDuration(VRPhoneController.CallRecord r)
+        {
+            if (r.Outcome != VRPhoneController.CallOutcome.Answered) return "—";
+            int total = (int)r.Duration.TotalSeconds;
+            if (total <= 0) return "—";
+            return total >= 60 ? $"{total / 60}m{total % 60:00}s" : $"{total}s";
+        }
     }
 }
