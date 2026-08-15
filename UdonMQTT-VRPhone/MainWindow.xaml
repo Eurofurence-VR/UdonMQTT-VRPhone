@@ -40,6 +40,8 @@
         </Style>
         <!-- Error count: red when > 0 -->
         <conv:ErrorCountBrushConverter x:Key="ErrorCountBrush"/>
+        <!-- Call-log outcome: green answered, amber ringing, red never connected -->
+        <conv:CallOutcomeBrushConverter x:Key="CallOutcomeBrush"/>
     </Window.Resources>
 
     <Grid>
@@ -299,6 +301,75 @@
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
+
+                        <!-- LAST CALLS label -->
+                        <TextBlock Text="LAST CALLS"
+                                   FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,12,0,6"/>
+
+                        <!-- Recent call attempts, newest first (in-memory, last 20) -->
+                        <Border Style="{StaticResource CounterCard}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Text="No calls yet"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                           Visibility="{Binding HasRecentCalls, Converter={StaticResource InverseBoolToVisibility}}"/>
+
+                                <!-- Column headers -->
+                                <Grid Margin="0,0,0,3"
+                                      Visibility="{Binding HasRecentCalls, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="70"/>
+                                        <ColumnDefinition Width="40"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="60"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="TIME"
+                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock Grid.Column="1" Text="DIR"
+                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock Grid.Column="2" Text="NUMBER"
+                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock Grid.Column="3" Text="OUTCOME"
+                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock Grid.Column="4" Text="DUR"
+                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                                               HorizontalAlignment="Right"/>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding RecentCalls}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1" ToolTip="{Binding DisplayName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="70"/>
+                                                    <ColumnDefinition Width="40"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="90"/>
+                                                    <ColumnDefinition Width="60"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Time}"
+                                                           Foreground="{StaticResource MutedBrush}"
+                                                           FontFamily="Consolas" FontSize="12"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Direction}"
+                                                           Foreground="{StaticResource MutedBrush}"
+                                                           FontFamily="Consolas" FontSize="12"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Number}"
+                                                           FontFamily="Consolas" FontSize="12"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding Outcome}"
+                                                           Foreground="{Binding Outcome, Converter={StaticResource CallOutcomeBrush}}"
+                                                           FontFamily="Consolas" FontSize="12"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Duration}"
+                                                           FontFamily="Consolas" FontSize="12"
+                                                           HorizontalAlignment="Right"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
 
                     </StackPanel>
 
