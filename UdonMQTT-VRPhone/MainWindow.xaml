@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:VRPhoneGUI.Converters"
         Title="VRPhone Controller"
+        Icon="Assets/ott_icon.ico"
         Width="980" Height="860"
         MinWidth="820" MinHeight="620"
         Background="{StaticResource BgBrush}"
@@ -308,7 +309,9 @@
                                    Foreground="{StaticResource MutedBrush}"
                                    Margin="0,12,0,6"/>
 
-                        <!-- Recent call attempts, newest first (in-memory, last 20) -->
+                        <!-- Recent call attempts, newest first. 20 are kept in memory; the
+                             list body is a fixed 12 rows tall and scrolls beyond that, so
+                             incoming calls cannot push the console log down the tab. -->
                         <Border Style="{StaticResource CounterCard}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="No calls yet"
@@ -338,6 +341,13 @@
                                                HorizontalAlignment="Right"/>
                                 </Grid>
 
+                                <!-- 12 rows * ~18 px (Consolas 12 + 1 px margin top/bottom).
+                                     Fixed rather than Max so the layout below does not jump
+                                     as calls arrive. -->
+                                <ScrollViewer Height="216"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled"
+                                              Visibility="{Binding HasRecentCalls, Converter={StaticResource BoolToVisibility}}">
                                 <ItemsControl ItemsSource="{Binding RecentCalls}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -368,6 +378,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                </ScrollViewer>
                             </StackPanel>
                         </Border>
 
