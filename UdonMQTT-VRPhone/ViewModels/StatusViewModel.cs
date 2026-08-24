@@ -116,14 +116,38 @@ namespace VRPhoneGUI.ViewModels
         }
 
         /// <summary>Called by MainViewModel when the service emits a console line.</summary>
+        // Log lines are batched through a bounded buffer with at most ONE queued dispatcher
+        // operation: one InvokeAsync per line let a SIP log storm (thousands of lines/s) grow
+        // the dispatcher queue without bound — that was the "memory leak" and the frozen UI.
+        private readonly object _logBufferSync = new();
+        private readonly List<string> _logBuffer = new();
+        private bool _logFlushQueued;
+
         public void AddLogLine(string line)
         {
+            lock (_logBufferSync)
+            {
+                _logBuffer.Add(line);
+                if (_logBuffer.Count > MaxLogLines)
+                    _logBuffer.RemoveRange(0, _logBuffer.Count - MaxLogLines);
+                if (_logFlushQueued)
+                    return;
+                _logFlushQueued = true;
+            }
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                LogLines.Add(line);
+                List<string> batch;
+                lock (_logBufferSync)
+                {
+                    batch = new List<string>(_logBuffer);
+                    _logBuffer.Clear();
+                    _logFlushQueued = false;
+                }
+                foreach (var l in batch)
+                    LogLines.Add(l);
                 while (LogLines.Count > MaxLogLines)
                     LogLines.RemoveAt(0);
-            });
+            }, DispatcherPriority.Background);
         }
 
         /// <summary>Updates the Prometheus endpoint when settings change.</summary>

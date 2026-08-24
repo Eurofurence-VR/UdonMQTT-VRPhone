@@ -344,6 +344,16 @@ namespace VRPhoneController
                 {
                     if (debugMode) Console.WriteLine($"<-- {remoteEP} {req.Method} {req.URI}");
 
+                    // RFC 3261 §17: ACK never gets a response. An unmatched ACK (e.g. for our own
+                    // tag-less 405) has no To-tag, slips past the inDialog gate below and used to
+                    // hit the 405 catch-all — Asterisk then ACKs that 405 and the two sides
+                    // ping-pong at line rate (4.2M messages in 34h on 2026-08-21, drowning the
+                    // process until only static was left of the audio).
+                    if (req.Method == SIPMethodsEnum.ACK)
+                    {
+                        return;
+                    }
+
                     // Always handle SIP MESSAGE (PBX text/notifications)
                     if (req.Method == SIPMethodsEnum.MESSAGE)
                     {
