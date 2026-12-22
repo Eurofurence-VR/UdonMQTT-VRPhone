@@ -14,7 +14,7 @@ The in-world UdonSharp behaviour publishes and subscribes to MQTT topics to cont
 
 The application provides:
 
-- **SIP client** — full registration, outgoing/incoming call handling, DTMF, and TLS signalling
+- **SIP client** — full registration, outgoing/incoming call handling and DTMF, over UDP
 - **MQTT client** — command/control channel to the Udon world prop
 - **Audio I/O** — full-duplex playback and recording via WASAPI with configurable device selection and notification sounds
 - **Phone discovery** — MQTT-based detection of in-world phone UUIDs so the controller can route to the right prop
@@ -89,7 +89,7 @@ While the service is running, **Save** applies hot-reloadable settings immediate
 | Group | Settings |
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, debug mode, auto-start on launch, log mirroring to MQTT, require a matched ingame phone |
-| **SIP** | SIP server, port, domain, display name, username, password, TLS toggle, local bind address, local port |
+| **SIP** | SIP server, port, domain, display name, username, password, local bind address, local port |
 | **Audio** | Playback device, recording device, ringing sound file, ringtone file, hangup sound file, volume |
 | **Monitoring** | Metrics host, metrics port |
 | **Conference** | Enable, conference room, invite extension |
@@ -170,12 +170,11 @@ Defaults written on first run:
 | `IngameBaseTopic` | `udonmqtt/vrphone` | Base MQTT topic prefix |
 | `PlayerName` | `VR Phone` | In-game display name; its md5 hash forms the signalling topics (case-sensitive) |
 | `SipServer` | `localhost` | SIP PBX hostname or IP |
-| `SipPort` | `5060` | SIP port (5060 UDP/TCP, 5061 TLS) |
+| `SipPort` | `5060` | SIP port |
 | `SipDomain` | `localhost` | SIP domain / realm |
 | `SipDisplayName` | `VRPhone` | Caller ID name shown to the remote party |
 | `SipUsername` | _(empty)_ | SIP extension or account name |
 | `SipPassword` | _(empty)_ | SIP account password |
-| `SipUseTls` | `false` | Enable TLS for SIP signalling |
 | `SipLocalAddress` | `0.0.0.0` | Local IP for SIP socket binding (`0.0.0.0` = all interfaces) |
 | `SipLocalPort` | `0` | Local SIP listen port (`0` = OS-chosen) |
 | `AudioPlaybackDevice` | _(empty)_ | Playback device name (empty = Windows default) |

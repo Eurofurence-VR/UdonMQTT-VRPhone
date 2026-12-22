@@ -132,11 +132,6 @@ namespace VRPhoneGUI.ViewModels
             get => _config.SipPassword ?? "";
             set { _config.SipPassword = value; OnPropertyChanged(); Dirty(); }
         }
-        public bool SipUseTls
-        {
-            get => _config.SipUseTls;
-            set { _config.SipUseTls = value; OnPropertyChanged(); Dirty(); }
-        }
         public string SipLocalAddress
         {
             get => _config.SipLocalAddress ?? "";
