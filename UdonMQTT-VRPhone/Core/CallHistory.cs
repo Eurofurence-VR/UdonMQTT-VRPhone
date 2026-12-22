@@ -30,7 +30,7 @@ namespace VRPhoneController
 
     /// <summary>
     /// Bounded in-memory log of recent call attempts, feeding the Status tab's
-    /// "LAST CALLS" list. Deliberately not persisted — same lifetime as the
+    /// "Last calls" list. Deliberately not persisted — same lifetime as the
     /// bridge's subscription list, and a restart is not a call event.
     ///
     /// Written from SIP callbacks on arbitrary threads, read from the GUI timer,
@@ -71,11 +71,25 @@ namespace VRPhoneController
             }
         }
 
+        /// <summary>The attempt under way with its talk time so far, or null.</summary>
+        public static (CallRecord Call, TimeSpan TalkTime)? Current
+        {
+            get
+            {
+                lock (gate)
+                {
+                    if (current == null) return null;
+                    var talk = current.Outcome == CallOutcome.Answered ? DateTime.UtcNow - answeredAtUtc : TimeSpan.Zero;
+                    return (Copy(current), talk);
+                }
+            }
+        }
+
         public static void MarkAnswered()
         {
             lock (gate)
             {
-                if (current == null) return;
+                if (current == null || current.Outcome == CallOutcome.Answered) return;
                 current.Outcome = CallOutcome.Answered;
                 answeredAtUtc = DateTime.UtcNow;
                 version++;
@@ -92,6 +106,7 @@ namespace VRPhoneController
         /// <summary>Records an attempt that was rejected before it ever rang.</summary>
         public static void AddRejected(string? number, CallOutcome outcome)
         {
+            PrometheusMetricsNet.IncrementCallResult(outcome);
             lock (gate)
             {
                 Push(new CallRecord
@@ -113,21 +128,23 @@ namespace VRPhoneController
                 var copy = new List<CallRecord>(entries.Count);
                 foreach (var e in entries)
                 {
-                    copy.Add(new CallRecord
-                    {
-                        StartedLocal = e.StartedLocal,
-                        Outgoing = e.Outgoing,
-                        Number = e.Number,
-                        DisplayName = e.DisplayName,
-                        Outcome = e.Outcome,
-                        Duration = e.Duration,
-                    });
+                    copy.Add(Copy(e));
                 }
                 return copy;
             }
         }
 
         // ── helpers (call with the lock held) ─────────────────────────────────
+        private static CallRecord Copy(CallRecord e) => new()
+        {
+            StartedLocal = e.StartedLocal,
+            Outgoing = e.Outgoing,
+            Number = e.Number,
+            DisplayName = e.DisplayName,
+            Outcome = e.Outcome,
+            Duration = e.Duration,
+        };
+
         private static void CompleteLocked()
         {
             if (current == null) return;
@@ -137,6 +154,7 @@ namespace VRPhoneController
             else if (current.Outcome == CallOutcome.Ringing)
                 current.Outcome = current.Outgoing ? CallOutcome.NoAnswer : CallOutcome.Missed;
 
+            PrometheusMetricsNet.IncrementCallResult(current.Outcome);
             current = null;
             version++;
         }

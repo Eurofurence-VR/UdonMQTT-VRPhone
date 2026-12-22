@@ -2,422 +2,381 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:VRPhoneGUI.Converters"
+        xmlns:c="clr-namespace:VRPhoneGUI.Controls"
         Title="VRPhone Controller"
-        Icon="Assets/ott_icon.ico"
-        Width="980" Height="860"
-        MinWidth="820" MinHeight="620"
-        Background="{StaticResource BgBrush}"
+        Width="800" Height="860"
+        MinWidth="720" MinHeight="640"
+        Background="{StaticResource FaceBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Microsoft Sans Serif" FontSize="11"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Aliased"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
+        Icon="Assets/ott_icon.ico"
+        SourceInitialized="Window_SourceInitialized"
         Closed="Window_Closed">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="19" ResizeBorderThickness="4" GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
-        <!-- Status card -->
-        <Style x:Key="StatusCard" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="6"/>
-            <Setter Property="Padding"         Value="10,7"/>
-        </Style>
-        <!-- Counter card -->
-        <Style x:Key="CounterCard" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="6"/>
-            <Setter Property="Padding"         Value="10,7"/>
-        </Style>
-        <!-- Big accent number -->
-        <Style x:Key="CounterValue" TargetType="TextBlock">
-            <Setter Property="FontSize"   Value="17"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-        </Style>
-        <!-- Small muted label beneath a counter -->
-        <Style x:Key="CounterLabel" TargetType="TextBlock">
-            <Setter Property="FontSize"   Value="11"/>
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-            <Setter Property="Margin"     Value="0,2,0,0"/>
-        </Style>
-        <!-- Error count: red when > 0 -->
         <conv:ErrorCountBrushConverter x:Key="ErrorCountBrush"/>
-        <!-- Call-log outcome: green answered, amber ringing, red never connected -->
         <conv:CallOutcomeBrushConverter x:Key="CallOutcomeBrush"/>
+
+        <!-- Status lamp: green or red, next to the state in words -->
+        <Style x:Key="Lamp" TargetType="c:Bevel">
+            <Setter Property="Kind"   Value="Status"/>
+            <Setter Property="Width"  Value="10"/>
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- Read-only value field of a counter -->
+        <Style x:Key="Counter" TargetType="c:Bevel">
+            <Setter Property="Kind"    Value="Status"/>
+            <Setter Property="Padding" Value="3,2"/>
+            <Setter Property="Width"   Value="62"/>
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+        </Style>
+        <Style x:Key="CounterValue" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+        <Style x:Key="CounterRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,10,4"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style x:Key="CounterLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <!-- Column header of the call list -->
+        <Style x:Key="ListHeader" TargetType="c:Bevel">
+            <Setter Property="Kind"       Value="Button"/>
+            <Setter Property="Background" Value="{StaticResource FaceBrush}"/>
+            <Setter Property="Padding"    Value="4,1"/>
+        </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <c:Bevel x:Name="Frame" Kind="Window" Background="{StaticResource FaceBrush}" Padding="2">
+        <DockPanel>
 
-        <!-- ══ Header ══════════════════════════════════════════════════════ -->
-        <Border Grid.Row="0"
-                Background="{StaticResource HeaderBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="16,11">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Branding -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="VRPhone" FontSize="18" FontWeight="Bold"/>
-                    <TextBlock Text=" Controller" FontSize="18" FontWeight="Bold"
-                               Foreground="{StaticResource AccentBrush}"/>
+            <!-- ══ Title bar ═══════════════════════════════════════════════ -->
+            <DockPanel DockPanel.Dock="Top" Height="18">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Setter Property="Background" Value="{StaticResource InactiveBrush}"/>
+                        <Setter Property="TextElement.Foreground" Value="{StaticResource InactiveTextBrush}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource CaptionBrush}"/>
+                                <Setter Property="TextElement.Foreground" Value="{StaticResource CaptionTextBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,2,0">
+                    <Button Style="{StaticResource CaptionButton}" Content="0" Click="Minimize_Click"
+                            AutomationProperties.Name="Minimize"/>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="1" Click="Maximize_Click"
+                            AutomationProperties.Name="Maximize"/>
+                    <Button Style="{StaticResource CaptionButton}" Content="r" Click="Close_Click" Margin="2,0,0,0"
+                            AutomationProperties.Name="Close"/>
                 </StackPanel>
+                <Image Source="Assets/ott_icon.ico" Width="16" Height="16" Margin="2,0,4,0"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
 
-                <!-- Service control -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
-                             Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
-                    <TextBlock Text="{Binding ServiceStatus}" FontSize="12"
-                               Foreground="{StaticResource MutedBrush}"
-                               VerticalAlignment="Center" MinWidth="80" Margin="0,0,12,0"/>
-                    <Button Content="&#x25B6;  Start"
-                            Style="{StaticResource StartButton}"
-                            Command="{Binding StartCommand}"
-                            Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisibility}}"
-                            Margin="0,0,6,0"/>
-                    <Button Content="&#x25A0;  Stop"
-                            Style="{StaticResource StopButton}"
-                            Command="{Binding StopCommand}"
-                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+            <!-- ══ Phone ═══════════════════════════════════════════════════ -->
+            <DockPanel DockPanel.Dock="Top" Margin="12,10,10,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="_Start" Command="{Binding StartCommand}" Margin="0,0,6,0"/>
+                    <Button Content="S_top" Command="{Binding StopCommand}"/>
                 </StackPanel>
-            </Grid>
-        </Border>
+                <Grid Width="32" Height="32" Margin="0,0,12,0" DataContext="{Binding Status}">
+                    <Image Source="{c:WindowsIcon dialer.exe, 1}" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           Visibility="{Binding CallActive, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    <Image Source="{c:WindowsIcon dialer.exe, 116}" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           Visibility="{Binding CallActive, Converter={StaticResource BoolToVisibility}}"/>
+                </Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="VRPhone Controller"/>
+                    <TextBlock Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                        <Run Text="Status:"/>
+                        <Run Text="{Binding ServiceStatus, Mode=OneWay}" FontWeight="Bold"/>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
 
-        <!-- ══ Tabs ═════════════════════════════════════════════════════════ -->
-        <TabControl Grid.Row="1">
+            <!-- ══ Tabs ════════════════════════════════════════════════════ -->
+            <TabControl Margin="6,0,6,6">
 
             <!-- ─────────────────────────── Tab: Status ──────────────────── -->
             <TabItem Header="Status">
-                <Grid Background="{StaticResource BgBrush}" DataContext="{Binding Status}">
+                <Grid DataContext="{Binding Status}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="60"/>
                     </Grid.RowDefinitions>
 
-                    <!-- ── Metrics panel ── -->
-                    <StackPanel Grid.Row="0" Margin="16,10">
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Image Source="Assets/panel.bmp" Width="122" Height="227" Margin="0,0,10,0" VerticalAlignment="Top"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor"/>
 
-                        <!-- Unavailable banner -->
-                        <Border Background="#2B1624"
-                                BorderBrush="{StaticResource RedBrush}"
-                                BorderThickness="1" CornerRadius="5"
-                                Padding="10,6" Margin="0,0,0,10"
-                                Visibility="{Binding MetricsAvailable, Converter={StaticResource InverseBoolToVisibility}}">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="7" Height="7" Fill="{StaticResource RedBrush}"
-                                         VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Metrics unavailable — is the VRPhone service running?"
-                                           Foreground="{StaticResource RedBrush}" FontSize="11"/>
-                            </StackPanel>
-                        </Border>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
-                        <!-- Section label + refresh controls -->
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="CONNECTION STATUS"
-                                       FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <TextBlock Text="Auto-refreshes every 2 s"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <Button Content="Refresh Now"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="8,3" FontSize="11"
-                                        Command="{Binding RefreshNowCommand}"/>
-                            </StackPanel>
+                            <GroupBox Header="Connection status">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Content="_Refresh Now"
+                                            Command="{Binding RefreshNowCommand}" ToolTip="Auto-refreshes every 2 s"/>
+                                    <StackPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="Connection to the MQTT broker, which carries the commands of the ingame phone.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="MQTT Broker:" Width="95"/>
+                                            <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="Registration with the telephone exchange (PBX). Without it no call comes in.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding SipRegistered, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="SIP Server:" Width="95"/>
+                                            <TextBlock Text="{Binding SipText}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="The phone in the VRChat world of this player. It announces itself regularly and counts as gone after 2 minutes.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding PhoneConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="Ingame Phone:" Width="95"/>
+                                            <TextBlock Text="{Binding PhoneText}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="Device that plays the caller&apos;s voice to VRChat.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding PlaybackOk, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="Playback:" Width="95"/>
+                                            <TextBlock Text="{Binding PlaybackText}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="Device that records the voices from VRChat for the caller.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding RecordingOk, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="Recording:" Width="95"/>
+                                            <TextBlock Text="{Binding RecordingText}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2" Background="Transparent" ToolTip="HTTP server with the phonebook, and when VRChat last downloaded it.">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding PhonebookRunning, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="Phonebook:" Width="95"/>
+                                            <TextBlock Text="{Binding PhonebookText}" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </GroupBox>
+
+                            <GroupBox Grid.Row="1" Header="Call" Margin="0">
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <c:Bevel DockPanel.Dock="Right" Kind="Status" Padding="3,2" Width="62"
+                                                 ToolTip="Talk time of the running call">
+                                            <TextBlock Text="{Binding CallTime}" HorizontalAlignment="Right"/>
+                                        </c:Bevel>
+                                        <c:Bevel Kind="Status" Padding="3,2" Margin="0,0,4,0">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding VoiceText}" Margin="8,0,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding NoVoice}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#C00000"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding CallText}" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </c:Bevel>
+                                    </DockPanel>
+                                    <UniformGrid Grid.Row="1" Columns="2">
+                                        <DockPanel Margin="0,0,8,0" Background="Transparent"
+                                                   ToolTip="Level of the recording device: what the caller hears. Red means distorted.">
+                                            <TextBlock Text="From VRChat:" Width="72" VerticalAlignment="Center"/>
+                                            <c:Bevel Kind="Status"><c:LevelMeter Level="{Binding RecordingLevel}"/></c:Bevel>
+                                        </DockPanel>
+                                        <DockPanel Background="Transparent"
+                                                   ToolTip="Level of the playback device: what VRChat hears. Red means distorted.">
+                                            <TextBlock Text="To VRChat:" Width="60" VerticalAlignment="Center"/>
+                                            <c:Bevel Kind="Status"><c:LevelMeter Level="{Binding PlaybackLevel}"/></c:Bevel>
+                                        </DockPanel>
+                                    </UniformGrid>
+                                </Grid>
+                            </GroupBox>
                         </Grid>
+                    </DockPanel>
 
-                        <!-- 6-column status cards -->
-                        <UniformGrid Columns="6" Margin="0,0,0,10">
-
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
-                                        <TextBlock Text="MQTT Broker" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding SipRegistered, Converter={StaticResource BoolToStatusBrush}}"/>
-                                        <TextBlock Text="SIP Server" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding SipRegistered, Converter={StaticResource BoolToStatusText}, ConverterParameter='Registered|Unregistered'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding AudioDeviceAvailable, Converter={StaticResource BoolToStatusBrush}}"/>
-                                        <TextBlock Text="Audio Device" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding AudioDeviceAvailable, Converter={StaticResource BoolToStatusText}, ConverterParameter='Available|Unavailable'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding CallActive, Converter={StaticResource BoolToStatusBrush}}"/>
-                                        <TextBlock Text="Call" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding CallActive, Converter={StaticResource BoolToStatusText}, ConverterParameter='Active|Idle'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Call State -->
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding CallState, Converter={StaticResource Capitalize}}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding CallState, Converter={StaticResource CallStateBrush}}"/>
-                                    <TextBlock Text="Call State" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Uptime -->
-                            <Border Style="{StaticResource StatusCard}" Margin="0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding UptimeSeconds, Converter={StaticResource UptimeConverter}}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{StaticResource AccentBrush}"/>
-                                    <TextBlock Text="Uptime" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-
+                    <GroupBox Grid.Row="1" Header="Statistics">
+                        <UniformGrid Columns="4" Margin="0,0,-10,-4">
+                            <DockPanel Style="{StaticResource CounterRow}">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding CallsAnswered}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Calls Answered" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Incoming call attempts from the SIP server">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding SipInviteIn}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Invites In" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Keypad tones">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding DtmfSent}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="DTMF Sent" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MqttPublished}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="MQTT Published" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Incoming calls that rang and were not picked up">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding CallsMissed}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Calls Missed" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Outgoing call attempts">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding SipInviteOut}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Invites Out" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Keypad tones">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding DtmfReceived}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="DTMF Received" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MqttReceived}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="MQTT Received" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Outgoing calls nobody picked up">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding CallsNotAnswered}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Not Answered" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Duration of the last call">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding LastCallDurationSeconds, Converter={StaticResource UptimeConverter}}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Last Call" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="How often an audio device disappeared">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding AudioDeviceLost}" Style="{StaticResource CounterValue}" Foreground="{Binding AudioDeviceLost, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                <TextBlock Text="Device Losses" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Connects and disconnects of the MQTT connection">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MqttConnectionChanges}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="MQTT Changes" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Incoming calls refused before they rang: busy, no ingame phone, MQTT offline or own number">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding CallsRejected}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Rejected" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding UptimeSeconds, Converter={StaticResource UptimeConverter}}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                <TextBlock Text="Uptime" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}" ToolTip="Failed registrations with the SIP server">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding SipRegisterFailed}" Style="{StaticResource CounterValue}" Foreground="{Binding SipRegisterFailed, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                <TextBlock Text="SIP Failures" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource CounterRow}">
+                                <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding Errors}" Style="{StaticResource CounterValue}" Foreground="{Binding Errors, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                <TextBlock Text="Errors" Style="{StaticResource CounterLabel}"/>
+                            </DockPanel>
                         </UniformGrid>
+                    </GroupBox>
 
-                        <!-- STATISTICS label -->
-                        <TextBlock Text="CALL STATISTICS"
-                                   FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   Margin="0,0,0,6"/>
-
-                        <!-- 4-column call counters row 1 -->
-                        <UniformGrid Columns="4" Margin="0,0,0,6">
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding CallsStarted}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Calls Started" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding CallsEnded}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Calls Ended" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding SipInviteIn}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="SIP Invites In" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding SipInviteOut}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="SIP Invites Out" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                        <!-- 4-column call counters row 2 -->
-                        <UniformGrid Columns="4" Margin="0,0,0,6">
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding DtmfSent}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="DTMF Sent" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding DtmfReceived}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="DTMF Received" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MqttPublished}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="MQTT Published" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MqttReceived}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="MQTT Received" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                        <!-- 4-column call counters row 3 -->
-                        <UniformGrid Columns="4" Margin="0,0,0,0">
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Errors}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding Errors, Converter={StaticResource ErrorCountBrush}}"/>
-                                    <TextBlock Text="Errors" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding AudioDeviceLost}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Audio Device Lost" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MqttConnectionChanges}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="MQTT Reconnects" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding LastCallDurationSeconds, Converter={StaticResource UptimeConverter}}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{StaticResource AccentBrush}"/>
-                                    <TextBlock Text="Last Call Duration" Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                        <!-- LAST CALLS label -->
-                        <TextBlock Text="LAST CALLS"
-                                   FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   Margin="0,12,0,6"/>
-
-                        <!-- Recent call attempts, newest first. 20 are kept in memory; the
-                             list body is a fixed 12 rows tall and scrolls beyond that, so
-                             incoming calls cannot push the console log down the tab. -->
-                        <Border Style="{StaticResource CounterCard}" Margin="0">
-                            <StackPanel>
-                                <TextBlock Text="No calls yet"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                           Visibility="{Binding HasRecentCalls, Converter={StaticResource InverseBoolToVisibility}}"/>
-
-                                <!-- Column headers -->
-                                <Grid Margin="0,0,0,3"
-                                      Visibility="{Binding HasRecentCalls, Converter={StaticResource BoolToVisibility}}">
+                    <!-- ── Last calls, newest first ── -->
+                    <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Top" Text="Last calls:" Margin="0,0,0,3"/>
+                        <c:Bevel Kind="Field" Background="{StaticResource FieldBrush}" Height="118">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="70"/>
+                                        <ColumnDefinition Width="60"/>
                                         <ColumnDefinition Width="40"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="90"/>
-                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="70"/>
+                                        <ColumnDefinition Width="16"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="TIME"
-                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Grid.Column="1" Text="DIR"
-                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Grid.Column="2" Text="NUMBER"
-                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Grid.Column="3" Text="OUTCOME"
-                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Grid.Column="4" Text="DUR"
-                                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
-                                               HorizontalAlignment="Right"/>
+                                    <c:Bevel Grid.Column="0" Style="{StaticResource ListHeader}"><TextBlock Text="Time"/></c:Bevel>
+                                    <c:Bevel Grid.Column="1" Style="{StaticResource ListHeader}"><TextBlock Text="Dir"/></c:Bevel>
+                                    <c:Bevel Grid.Column="2" Style="{StaticResource ListHeader}"><TextBlock Text="Number"/></c:Bevel>
+                                    <c:Bevel Grid.Column="3" Style="{StaticResource ListHeader}"><TextBlock Text="Result"/></c:Bevel>
+                                    <c:Bevel Grid.Column="4" Style="{StaticResource ListHeader}"><TextBlock Text="Duration" HorizontalAlignment="Right"/></c:Bevel>
+                                    <c:Bevel Grid.Column="5" Style="{StaticResource ListHeader}"/>
                                 </Grid>
-
-                                <!-- 12 rows * ~18 px (Consolas 12 + 1 px margin top/bottom).
-                                     Fixed rather than Max so the layout below does not jump
-                                     as calls arrive. -->
-                                <ScrollViewer Height="216"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled"
-                                              Visibility="{Binding HasRecentCalls, Converter={StaticResource BoolToVisibility}}">
-                                <ItemsControl ItemsSource="{Binding RecentCalls}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,1" ToolTip="{Binding DisplayName}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="70"/>
-                                                    <ColumnDefinition Width="40"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="90"/>
-                                                    <ColumnDefinition Width="60"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Time}"
-                                                           Foreground="{StaticResource MutedBrush}"
-                                                           FontFamily="Consolas" FontSize="12"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Direction}"
-                                                           Foreground="{StaticResource MutedBrush}"
-                                                           FontFamily="Consolas" FontSize="12"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding Number}"
-                                                           FontFamily="Consolas" FontSize="12"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="3" Text="{Binding Outcome}"
-                                                           Foreground="{Binding Outcome, Converter={StaticResource CallOutcomeBrush}}"
-                                                           FontFamily="Consolas" FontSize="12"/>
-                                                <TextBlock Grid.Column="4" Text="{Binding Duration}"
-                                                           FontFamily="Consolas" FontSize="12"
-                                                           HorizontalAlignment="Right"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                </ScrollViewer>
-                            </StackPanel>
-                        </Border>
-
-                    </StackPanel>
+                                <Grid>
+                                    <TextBlock Text="No calls yet" Margin="6,4" Foreground="{StaticResource ShadowBrush}"
+                                               Visibility="{Binding HasRecentCalls, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                    <ScrollViewer VerticalScrollBarVisibility="Visible"
+                                                  Visibility="{Binding HasRecentCalls, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl ItemsSource="{Binding RecentCalls}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,1" Background="Transparent" ToolTip="{Binding DisplayName}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="60"/>
+                                                            <ColumnDefinition Width="40"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="70"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Time}" Margin="6,0"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Direction}" Margin="6,0"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Number}" Margin="6,0" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Grid.Column="3" Text="{Binding Outcome}" Margin="6,0"
+                                                                   Foreground="{Binding Outcome, Converter={StaticResource CallOutcomeBrush}}"/>
+                                                        <TextBlock Grid.Column="4" Text="{Binding Duration}" Margin="6,0" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </DockPanel>
+                        </c:Bevel>
+                    </DockPanel>
 
                     <!-- ── Log toolbar ── -->
-                    <Border Grid.Row="1"
-                            Background="{StaticResource HeaderBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="0,1,0,1"
-                            Padding="12,7">
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
-                                      VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <Rectangle Width="1" Height="16" Fill="{StaticResource BorderBrush}"
-                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <Button Content="Clear"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Padding="10,4" FontSize="12"
-                                    Command="{Binding ClearLogCommand}"
-                                    Margin="0,0,14,0"/>
-                            <TextBlock Text="Live console output (also saved to %LOCALAPPDATA%\VRPhoneCTRL\VRPhoneCTRL_*.log)"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       FontSize="11" FontFamily="Consolas"
-                                       VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                    <DockPanel Grid.Row="3" Margin="0,0,0,6">
+                        <Button Content="_Clear" Command="{Binding ClearLogCommand}" Margin="0,0,6,0"/>
+                        <Button Content="C_opy" Command="{Binding CopyLogCommand}" Margin="0,0,6,0"
+                                ToolTip="Copy the visible console buffer to the clipboard"/>
+                        <Button Content="Open _Log Folder" Command="{Binding OpenLogFolderCommand}" Margin="0,0,12,0"
+                                ToolTip="Open %LOCALAPPDATA%\VRPhoneCTRL (rotated VRPhoneCTRL_*.log files)"/>
+                        <CheckBox DockPanel.Dock="Right" Content="_Auto-scroll" IsChecked="{Binding AutoScroll}"
+                                  VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <Label Content="_Filter:" Target="{Binding ElementName=LogFilterBox}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="LogFilterBox" Text="{Binding LogFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalAlignment="Center"
+                                 ToolTip="Show only lines containing this text (case-insensitive)"/>
+                    </DockPanel>
 
                     <!-- ── Log lines ── -->
-                    <ScrollViewer Grid.Row="2"
-                                  x:Name="LogScrollViewer"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Auto"
-                                  Background="#0C1220">
+                    <!-- The ScrollViewer lives inside the ItemsControl's template with content
+                         scrolling, so the VirtualizingStackPanel realizes only the visible lines. -->
+                    <c:Bevel Grid.Row="4" Kind="Field" Background="{StaticResource ConsoleBrush}">
                         <ItemsControl x:Name="LogItemsControl"
-                                      ItemsSource="{Binding LogLines}"
-                                      Padding="12,8"
+                                      ItemsSource="{Binding LogLinesView}"
+                                      Background="{StaticResource ConsoleBrush}"
                                       VirtualizingPanel.IsVirtualizing="True"
-                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                                      VirtualizingPanel.VirtualizationMode="Recycling"
+                                      ScrollViewer.CanContentScroll="True">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer x:Name="LogScrollViewer"
+                                                  CanContentScroll="True"
+                                                  VerticalScrollBarVisibility="Visible"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  Background="{TemplateBinding Background}">
+                                        <ItemsPresenter Margin="4,2"/>
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <VirtualizingStackPanel/>
@@ -426,133 +385,66 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"
-                                               FontFamily="Consolas"
-                                               FontSize="12"
-                                               Foreground="#B8CED4"
+                                               FontFamily="Lucida Console"
+                                               FontSize="11"
+                                               Foreground="{Binding Converter={StaticResource LogLineBrush}}"
                                                TextWrapping="NoWrap"
                                                Margin="0,1"/>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
-
+                    </c:Bevel>
                 </Grid>
             </TabItem>
 
             <!-- ─────────────────────────── Tab: Phonebook ──────────────── -->
             <TabItem Header="Phonebook">
-                <Grid Background="{StaticResource BgBrush}" DataContext="{Binding Phonebook}">
+                <Grid DataContext="{Binding Phonebook}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20,16">
+                        <StackPanel Margin="0,0,8,0">
 
-                            <GroupBox Header="PHONEBOOK">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="32"/>
-                                        <ColumnDefinition Width="220"/>
-                                        <ColumnDefinition Width="16"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-
-                                    <!-- Header row -->
-                                    <Label Grid.Row="0" Grid.Column="0" Content="#"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                    <Label Grid.Row="0" Grid.Column="1" Content="Name"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Number"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-
-                                    <!-- Slot 1 -->
-                                    <Label Grid.Row="2"  Grid.Column="0" Content="1" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Entries[0].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Entries[0].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 2 -->
-                                    <Label Grid.Row="4"  Grid.Column="0" Content="2" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Entries[1].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding Entries[1].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 3 -->
-                                    <Label Grid.Row="6"  Grid.Column="0" Content="3" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding Entries[2].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="6" Grid.Column="3" Text="{Binding Entries[2].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 4 -->
-                                    <Label Grid.Row="8"  Grid.Column="0" Content="4" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Entries[3].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="8" Grid.Column="3" Text="{Binding Entries[3].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 5 -->
-                                    <Label Grid.Row="10" Grid.Column="0" Content="5" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="10" Grid.Column="1" Text="{Binding Entries[4].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="10" Grid.Column="3" Text="{Binding Entries[4].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 6 -->
-                                    <Label Grid.Row="12" Grid.Column="0" Content="6" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="12" Grid.Column="1" Text="{Binding Entries[5].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="12" Grid.Column="3" Text="{Binding Entries[5].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 7 -->
-                                    <Label Grid.Row="14" Grid.Column="0" Content="7" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="14" Grid.Column="1" Text="{Binding Entries[6].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="14" Grid.Column="3" Text="{Binding Entries[6].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 8 -->
-                                    <Label Grid.Row="16" Grid.Column="0" Content="8" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="16" Grid.Column="1" Text="{Binding Entries[7].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="16" Grid.Column="3" Text="{Binding Entries[7].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 9 -->
-                                    <Label Grid.Row="18" Grid.Column="0" Content="9" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="18" Grid.Column="1" Text="{Binding Entries[8].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="18" Grid.Column="3" Text="{Binding Entries[8].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-
-                                    <!-- Slot 10 -->
-                                    <Label Grid.Row="20" Grid.Column="0" Content="10" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBox Grid.Row="20" Grid.Column="1" Text="{Binding Entries[9].Name,   UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
-                                    <TextBox Grid.Row="20" Grid.Column="3" Text="{Binding Entries[9].Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
-                                </Grid>
+                            <GroupBox Header="Phonebook">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="26"/>
+                                            <ColumnDefinition Width="240"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="1" Text="Name"/>
+                                        <TextBlock Grid.Column="2" Text="Number"/>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Entries}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,5">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="240"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Slot}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                                    <TextBox Grid.Column="1" Margin="0,0,8,0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" ToolTip="Contact name"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" ToolTip="Phone number or extension"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </GroupBox>
 
-                            <TextBlock Margin="4,10,4,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                       Text="Phonebook is served as a text file over HTTP while the service is running (host and port are configured under Settings → Phonebook). The ingame prop downloads it periodically via VRChat string loading. Save takes effect immediately without restarting the service."/>
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="The phone in the world downloads the phonebook from this computer. Saved changes are used from the next download on."/>
                         </StackPanel>
                     </ScrollViewer>
 
                     <!-- ── Action bar ─────────────────────────────────────── -->
-                    <Border Grid.Row="1"
-                            Background="{StaticResource HeaderBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="0,1,0,0"
-                            Padding="20,10">
+                    <Border Grid.Row="1" Padding="0,8,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -560,21 +452,16 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
-                                         Fill="{StaticResource WarningBrush}"
-                                         Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"/>
-                                <TextBlock FontSize="12" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                <TextBlock Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
                                            Margin="0,0,10,0"
                                            Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
                                            Text="Unsaved changes"/>
-                                <TextBlock Text="{Binding StatusMessage}" FontSize="12"
-                                           Foreground="{StaticResource MutedBrush}"
+                                <TextBlock Text="{Binding StatusMessage}"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button Content="Reload from Disk"
-                                        Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ReloadCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Save"
@@ -587,34 +474,34 @@
 
             <!-- ─────────────────────────── Tab: Settings ────────────────── -->
             <TabItem Header="Settings">
-                <Grid Background="{StaticResource BgBrush}">
+                <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20,16" DataContext="{Binding Settings}">
+                        <StackPanel Margin="0,0,8,0" DataContext="{Binding Settings}">
 
                             <!-- ── MQTT SETTINGS ────────────────────────── -->
-                            <GroupBox Header="MQTT SETTINGS">
+                            <GroupBox Header="MQTT and ingame phone">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -658,43 +545,43 @@
                                              Text="{Binding PlayerName, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Display name used for discovery matching"/>
 
-                                    <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5"
-                                                Orientation="Horizontal">
+                                    <WrapPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5">
                                         <CheckBox Content="Enable Debug Mode (verbose console output)"
                                                   IsChecked="{Binding DebugMode}"
-                                                  Margin="0,0,20,0"/>
+                                                  Margin="0,0,20,6"/>
                                         <CheckBox Content="Auto-start VRPhone service on application launch"
                                                   IsChecked="{Binding AutoStartOnLaunch}"
-                                                  Margin="0,0,20,0"/>
+                                                  Margin="0,0,20,6"/>
                                         <CheckBox Content="Publish console logs to MQTT (&lt;baseTopic&gt;/logs)"
                                                   IsChecked="{Binding LogsToMqtt}"
-                                                  Margin="0,0,20,0"/>
+                                                  Margin="0,0,20,6"/>
                                         <CheckBox Content="Require matched ingame phone (defer SIP until discovery)"
                                                   IsChecked="{Binding RequireDiscoveredPhone}"
+                                                  Margin="0,0,20,6"
                                                   ToolTip="Reject incoming calls (480) and only register the SIP extension while an ingame phone is discovery-matched to this player."/>
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </Grid>
                             </GroupBox>
 
                             <!-- ── SIP SETTINGS ─────────────────────────── -->
-                            <GroupBox Header="SIP SETTINGS">
+                            <GroupBox Header="SIP">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -745,20 +632,20 @@
                             </GroupBox>
 
                             <!-- ── AUDIO ─────────────────────────────────── -->
-                            <GroupBox Header="AUDIO">
+                            <GroupBox Header="Audio">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -785,9 +672,7 @@
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding RingingFile, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="WAV/MP3 played in a loop while outgoing call is ringing (180). Leave empty to disable."/>
-                                        <Button Grid.Column="1" Content="…"
-                                                Style="{StaticResource SecondaryButton}"
-                                                Padding="10,7" Margin="4,0,0,0"
+                                        <Button Grid.Column="1" Content="..." MinWidth="24" Width="24" Height="21" Padding="0" Margin="4,0,0,0"
                                                 Click="BrowseRingingFile_Click"/>
                                     </Grid>
 
@@ -800,9 +685,7 @@
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding RingtoneFile, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="WAV/MP3 played in a loop for incoming calls. Leave empty to disable."/>
-                                        <Button Grid.Column="1" Content="…"
-                                                Style="{StaticResource SecondaryButton}"
-                                                Padding="10,7" Margin="4,0,0,0"
+                                        <Button Grid.Column="1" Content="..." MinWidth="24" Width="24" Height="21" Padding="0" Margin="4,0,0,0"
                                                 Click="BrowseRingtoneFile_Click"/>
                                     </Grid>
 
@@ -815,9 +698,7 @@
                                         <TextBox Grid.Column="0"
                                                  Text="{Binding HangupFile, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="WAV/MP3 played once when a call ends. Leave empty to disable."/>
-                                        <Button Grid.Column="1" Content="…"
-                                                Style="{StaticResource SecondaryButton}"
-                                                Padding="10,7" Margin="4,0,0,0"
+                                        <Button Grid.Column="1" Content="..." MinWidth="24" Width="24" Height="21" Padding="0" Margin="4,0,0,0"
                                                 Click="BrowseHangupFile_Click"/>
                                     </Grid>
 
@@ -829,13 +710,13 @@
                             </GroupBox>
 
                             <!-- ── MONITORING ───────────────────────────── -->
-                            <GroupBox Header="MONITORING">
+                            <GroupBox Header="Monitoring">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -855,13 +736,13 @@
                             </GroupBox>
 
                             <!-- ── CONFERENCE ───────────────────────────── -->
-                            <GroupBox Header="CONFERENCE">
+                            <GroupBox Header="Conference">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -892,13 +773,13 @@
                             </GroupBox>
 
                             <!-- ── PHONEBOOK ─────────────────────────────── -->
-                            <GroupBox Header="PHONEBOOK">
+                            <GroupBox Header="Phonebook">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="125"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -921,11 +802,7 @@
                     </ScrollViewer>
 
                     <!-- ── Action bar ─────────────────────────────────────── -->
-                    <Border Grid.Row="1"
-                            Background="{StaticResource HeaderBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="0,1,0,0"
-                            Padding="20,10">
+                    <Border Grid.Row="1" Padding="0,8,0,0">
                         <Grid DataContext="{Binding Settings}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -933,18 +810,14 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
-                                         Fill="{StaticResource WarningBrush}"
-                                         Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
-                                         ToolTip="{Binding ChangedSummary}"/>
-                                <TextBlock FontSize="12" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                <TextBlock Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
                                            Margin="0,0,10,0"
                                            Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
+                                           ToolTip="{Binding ChangedSummary}"
                                            Text="{Binding UnsavedCount, StringFormat={}{0} unsaved}"/>
-                                <TextBlock Text="{Binding StatusMessage}" FontSize="12"
-                                           Foreground="{StaticResource MutedBrush}"
+                                <TextBlock Text="{Binding StatusMessage}"
                                            VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding RestartPendingSummary}" FontSize="12"
+                                <TextBlock Text="{Binding RestartPendingSummary}"
                                            Foreground="{StaticResource WarningBrush}"
                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                            ToolTip="{Binding RestartPendingSummary}"
@@ -958,11 +831,9 @@
                                         Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Reset Defaults"
-                                        Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ResetDefaultsCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Reload from Disk"
-                                        Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ReloadCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Save"
@@ -972,7 +843,7 @@
                     </Border>
                 </Grid>
             </TabItem>
-
-        </TabControl>
-    </Grid>
+            </TabControl>
+        </DockPanel>
+    </c:Bevel>
 </Window>

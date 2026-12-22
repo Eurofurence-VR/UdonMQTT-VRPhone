@@ -1,4 +1,5 @@
 ﻿using Prometheus;
+using System.IO;
 using System.Reflection;
 
 namespace VRPhoneController
@@ -26,6 +27,9 @@ namespace VRPhoneController
 
                 // Ensure uptime is updated right before metrics are collected
                 Metrics.DefaultRegistry.AddBeforeCollectCallback(UpdateDynamicMetrics);
+
+                foreach (var outcome in Enum.GetValues<CallOutcome>())
+                    if (outcome != CallOutcome.Ringing) CallResultsTotal.WithLabels(ResultLabel(outcome));
             }
             catch
             {
@@ -123,6 +127,40 @@ namespace VRPhoneController
         private static readonly Gauge LastCallDurationSeconds = Metrics.CreateGauge(
             "vrphone_last_call_duration_seconds",
             "Duration of the most recently ended call in seconds.");
+
+        private static readonly Counter CallResultsTotal = Metrics.CreateCounter(
+            "vrphone_call_results_total",
+            "Finished call attempts by result (answered, missed, noanswer, busy, nophone, offline, rejected).",
+            new CounterConfiguration { LabelNames = new[] { "result" } });
+
+        // Ingame phone
+        private static readonly Gauge IngamePhoneConnected = Metrics.CreateGauge(
+            "vrphone_ingame_phone_connected",
+            "Whether an ingame phone of the configured player announces itself (1 = yes, 0 = no).");
+
+        private static readonly Gauge IngamePhoneLastSeen = Metrics.CreateGauge(
+            "vrphone_ingame_phone_last_seen_timestamp_seconds",
+            "Unix time of the ingame phone's last announcement, 0 = none yet.");
+
+        // Voice packets
+        private static readonly Counter RtpReceivedTotal = Metrics.CreateCounter(
+            "vrphone_rtp_packets_received_total", "Voice packets received from the SIP side.");
+
+        private static readonly Counter RtpLostTotal = Metrics.CreateCounter(
+            "vrphone_rtp_packets_lost_total", "Voice packets from the SIP side that never arrived (gaps in the sequence numbers).");
+
+        private static readonly Counter RtpSentTotal = Metrics.CreateCounter(
+            "vrphone_rtp_packets_sent_total", "Voice packets sent to the SIP side.");
+
+        // Phonebook server
+        private static readonly Gauge PhonebookServerRunning = Metrics.CreateGauge(
+            "vrphone_phonebook_server_running", "Whether the phonebook HTTP server listens (1 = yes, 0 = no).");
+
+        private static readonly Counter PhonebookRequestsTotal = Metrics.CreateCounter(
+            "vrphone_phonebook_requests_total", "Downloads of the phonebook.");
+
+        private static readonly Gauge PhonebookLastRequest = Metrics.CreateGauge(
+            "vrphone_phonebook_last_request_timestamp_seconds", "Unix time of the last phonebook download, 0 = none yet.");
 
         // DTMF metrics
         private static readonly Counter DtmfReceivedTotal = Metrics.CreateCounter(
@@ -250,7 +288,7 @@ namespace VRPhoneController
             // Keep this list in sync with your VRChat switch cases.
             string[] known =
             {
-                "idle", "dialing", "incoming", "ringing", "incall", "busy", "ended", "dtmf", "unknown"
+                "idle", "dialing", "incoming", "ringing", "incall", "transfer", "conference", "busy", "ended", "dtmf", "unknown"
             };
 
             foreach (var s in known)
@@ -283,6 +321,10 @@ namespace VRPhoneController
             }
         }
 
+        public static void IncrementCallResult(CallOutcome outcome) => CallResultsTotal.WithLabels(ResultLabel(outcome)).Inc();
+
+        private static string ResultLabel(CallOutcome outcome) => outcome.ToString().ToLowerInvariant();
+
         // DTMF
         public static void IncrementDtmfReceived(string digit)
         {
@@ -303,6 +345,14 @@ namespace VRPhoneController
 
         #endregion
 
+        /// <summary>All metrics as text, read in-process: a port conflict cannot blank the Status tab.</summary>
+        public static async Task<string> ExportAsync()
+        {
+            using var stream = new MemoryStream();
+            await Metrics.DefaultRegistry.CollectAndExportAsTextAsync(stream).ConfigureAwait(false);
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        }
+
         #region Internal dynamic metrics
 
         private static void UpdateDynamicMetrics()
@@ -311,6 +361,16 @@ namespace VRPhoneController
             {
                 var uptimeSeconds = (DateTime.UtcNow - _processStartTimeUtc).TotalSeconds;
                 ProcessUptimeSeconds.Set(uptimeSeconds);
+
+                IngamePhoneConnected.Set(PhoneStatus.PhoneMatched ? 1 : 0);
+                IngamePhoneLastSeen.Set(PhoneStatus.PhoneSeenUnixMs / 1000.0);
+                PhonebookServerRunning.Set(PhoneStatus.PhonebookRunning ? 1 : 0);
+                PhonebookRequestsTotal.IncTo(PhoneStatus.PhonebookRequests);
+                PhonebookLastRequest.Set(PhoneStatus.PhonebookFetchedUnixMs / 1000.0);
+                var (received, lost, sent) = RtpStats.Totals;
+                RtpReceivedTotal.IncTo(received);
+                RtpLostTotal.IncTo(lost);
+                RtpSentTotal.IncTo(sent);
             }
             catch
             {

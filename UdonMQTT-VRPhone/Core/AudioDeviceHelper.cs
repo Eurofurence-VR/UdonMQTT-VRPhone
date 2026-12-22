@@ -25,6 +25,10 @@ namespace VRPhoneController
             Console.WriteLine("=============================================");
         }
 
+        /// <summary>Whether a configured name stands for the Windows default device.</summary>
+        public static bool IsDefault(string? deviceName)
+            => string.IsNullOrWhiteSpace(deviceName) || deviceName.Equals("default", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>
         /// Resolves a playback device name to a WaveOut device index.
         /// Returns -1 (Windows default) if <paramref name="deviceName"/> is null, empty, or "default".
@@ -32,8 +36,7 @@ namespace VRPhoneController
         /// </summary>
         public static int ResolvePlaybackIndex(string? deviceName)
         {
-            if (string.IsNullOrWhiteSpace(deviceName) ||
-                deviceName.Equals("default", StringComparison.OrdinalIgnoreCase))
+            if (IsDefault(deviceName))
                 return -1;
 
             for (int i = 0; i < WaveOut.DeviceCount; i++)
@@ -54,8 +57,7 @@ namespace VRPhoneController
         /// </summary>
         public static int ResolveRecordingIndex(string? deviceName)
         {
-            if (string.IsNullOrWhiteSpace(deviceName) ||
-                deviceName.Equals("default", StringComparison.OrdinalIgnoreCase))
+            if (IsDefault(deviceName))
                 return -1;
 
             for (int i = 0; i < WaveIn.DeviceCount; i++)

@@ -45,20 +45,7 @@ namespace VRPhoneGUI.ViewModels
             Settings       = new SettingsViewModel(_configService, _service);
             var config     = Settings.GetConfig();
 
-            Status = new StatusViewModel(
-                new MetricsService(),
-                config.PrometheusMetricsHost ?? "127.0.0.1",
-                config.PrometheusMetricsPort);
-
-            // Keep the metrics endpoint in sync when settings change
-            Settings.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName is nameof(SettingsViewModel.PrometheusMetricsHost)
-                                   or nameof(SettingsViewModel.PrometheusMetricsPort))
-                {
-                    Status.UpdateEndpoint(Settings.PrometheusMetricsHost, Settings.PrometheusMetricsPort);
-                }
-            };
+            Status = new StatusViewModel(() => IsRunning);
 
             Phonebook = new PhonebookViewModel(_configService);
 

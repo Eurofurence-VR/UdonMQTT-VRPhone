@@ -41,6 +41,7 @@ namespace VRPhoneController
                     listener.Prefixes.Add(prefix);
                     listener.Start();
                     serverStarted = true;
+                    PhoneStatus.PhonebookRunning = true;
 
                     _ = Task.Run(ListenLoop);
 
@@ -79,6 +80,7 @@ namespace VRPhoneController
                 {
                     listener = null;
                     serverStarted = false;
+                    PhoneStatus.PhonebookRunning = false;
                 }
             }
         }
@@ -128,6 +130,7 @@ namespace VRPhoneController
                 ctx.Response.OutputStream.Write(body, 0, body.Length);
                 ctx.Response.Close();
 
+                PhoneStatus.PhonebookFetched();
                 var entryCount = text.Length == 0 ? 0 : text.Count(c => c == '\n') + 1;
                 Console.WriteLine($"[PHONEBOOK] Phonebook fetched via HTTP ({entryCount} entries).");
             }

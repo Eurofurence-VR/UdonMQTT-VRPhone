@@ -657,11 +657,21 @@ namespace VRPhoneController
                 regUserAgent.RegistrationFailed += (uri, resp, err) =>
                 {
                     Console.WriteLine($"SIP registration failed: {err}");
+                    PhoneStatus.SipText = $"Failed: {err}";
                     PrometheusMetricsNet.IncrementSipRegisterFailed();
                     PrometheusMetricsNet.SetSipRegistered(false);  // track state
                 };
+                // No answer or a server error. The user agent keeps trying; until then the PBX does not reach us.
+                regUserAgent.RegistrationTemporaryFailure += (uri, resp, err) =>
+                {
+                    Console.WriteLine($"SIP registration attempt failed, retrying: {err}");
+                    PhoneStatus.SipText = resp == null ? "No answer from the SIP server, retrying" : $"Retrying: {err}";
+                    PrometheusMetricsNet.IncrementSipRegisterFailed();
+                    PrometheusMetricsNet.SetSipRegistered(false);
+                };
                 regUserAgent.RegistrationSuccessful += (uri, resp) =>
                 {
+                    PhoneStatus.SipText = $"Registered as {config.SipUsername}";
                     Console.WriteLine($"SIP registration successful for {uri}.");
                     PrometheusMetricsNet.IncrementSipRegisterSuccess();
                     PrometheusMetricsNet.SetSipRegistered(true);   // track state
@@ -669,6 +679,7 @@ namespace VRPhoneController
                 regUserAgent.RegistrationRemoved += (uri, resp) =>
                 {
                     Console.WriteLine($"SIP registration removed for {uri}.");
+                    PhoneStatus.SipText = config.RequireDiscoveredPhone && !HasMatchedPhone ? "Waiting for the ingame phone" : "Not registered";
                     PrometheusMetricsNet.SetSipRegistered(false);
                 };
             }
@@ -705,12 +716,8 @@ namespace VRPhoneController
                 {
                     _audioDeviceLost = true;
                     Console.WriteLine($"[AUDIO] Warning: configured device not available at startup. Playback={playbackOk} Recording={recordingOk}");
-                    PrometheusMetricsNet.SetAudioDeviceAvailable(false);
                 }
-                else
-                {
-                    PrometheusMetricsNet.SetAudioDeviceAvailable(true);
-                }
+                ReportAudioDevices(playbackOk, recordingOk);
 
                 if (debugMode) Console.WriteLine("[AUDIO] Device monitor started.");
             }
@@ -785,9 +792,16 @@ namespace VRPhoneController
             if (regUserAgent != null)
             {
                 if (config.RequireDiscoveredPhone && !HasMatchedPhone)
+                {
+                    PhoneStatus.SipText = "Waiting for the ingame phone";
                     Console.WriteLine("[DISCOVERY] RequireDiscoveredPhone: SIP registration deferred until an ingame phone matches.");
+                }
                 else
                     StartSipRegistration();
+            }
+            else
+            {
+                PhoneStatus.SipText = "No SIP account in the settings";
             }
         }
 
@@ -804,6 +818,7 @@ namespace VRPhoneController
                 if (_sipRegStarted) return;
                 try
                 {
+                    PhoneStatus.SipText = "Registering";
                     regUserAgent.Start();
                     _sipRegStarted = true;
                     Console.WriteLine("SIP registration started.");
@@ -825,6 +840,8 @@ namespace VRPhoneController
                 {
                     // Sends a zero-expiry REGISTER so the PBX drops us immediately.
                     regUserAgent.Stop();
+                    PhoneStatus.SipText = HasMatchedPhone ? "Not registered" : "Waiting for the ingame phone";
+                    PrometheusMetricsNet.SetSipRegistered(false);
                     Console.WriteLine($"SIP registration stopped ({reason}).");
                 }
                 catch (Exception ex)
@@ -851,6 +868,9 @@ namespace VRPhoneController
             try { _audioMonitor?.Dispose(); } catch { }
             _audioMonitor = null;
             StopDiscoveryWatchdog();
+            RtpStats.Detach();
+            PhoneStatus.Reset();
+            PrometheusMetricsNet.SetMqttConnected(false);
         }
 
         private async Task TryConnect()
@@ -951,12 +971,14 @@ namespace VRPhoneController
                         RestartDiscoveryWatchdog();
                         newMatch = true;
                     }
+                    PhoneStatus.SetPhoneMatched(true);
                 }
                 else if (string.Equals(_activeDiscoveredUuid, phone.Uuid, StringComparison.OrdinalIgnoreCase))
                 {
                     // Phone we were matched to is no longer ours (player changed)
                     _activeDiscoveredUuid = null;
                     StopDiscoveryWatchdog();
+                    PhoneStatus.SetPhoneMatched(false);
                     lostMatch = true;
                     if (debugMode)
                         Console.WriteLine($"[DISCOVERY] Phone '{phone.Uuid}' is no longer matched to us.");
@@ -1026,6 +1048,7 @@ namespace VRPhoneController
                 Console.WriteLine($"[DISCOVERY] Phone '{uuid}' timed out (no discovery for {_discoveryTimeout.TotalSeconds}s). Assuming dead.");
                 _activeDiscoveredUuid = null;
                 StopDiscoveryWatchdog();
+                PhoneStatus.SetPhoneMatched(false);
                 deadUuid = uuid;
                 deadPhone = phone;
             }
@@ -1047,6 +1070,7 @@ namespace VRPhoneController
                              string.Equals(phone.CommandTopic, commandTopic, StringComparison.Ordinal);
             bool stateOk = string.IsNullOrWhiteSpace(phone.StateTopic) ||
                            string.Equals(phone.StateTopic, stateTopic, StringComparison.Ordinal);
+            PhoneStatus.PhoneWrongName = !(commandOk && stateOk);
             if (commandOk && stateOk) return;
 
             Console.WriteLine(
@@ -1243,9 +1267,14 @@ namespace VRPhoneController
                 {
                     // dtmf and sipmsg are informational and don't affect call state;
                     // updating the gauge for them would incorrectly zero-out the real state.
-                    if (ev.EventName != "dtmf" && ev.EventName != "sipmsg")
+                    // A reset leaves the phone idle, except when it only greets a phone that came
+                    // back during a call: the call goes on.
+                    bool resetInCall = ev.EventName == "reset" && activeMediaSession != null;
+                    if (ev.EventName != "dtmf" && ev.EventName != "sipmsg" && !resetInCall)
                     {
-                        PrometheusMetricsNet.SetCallState(ev.EventName);
+                        string state = ev.EventName == "reset" ? "idle" : ev.EventName;
+                        PhoneStatus.CallState = state;
+                        PrometheusMetricsNet.SetCallState(state);
                         RecordCallHistory(ev);
                         CancelIdleDelay();
                     }
@@ -1260,7 +1289,7 @@ namespace VRPhoneController
             }
         }
 
-        /// <summary>Feeds the Status tab's "LAST CALLS" list off the state machine.
+        /// <summary>Feeds the Status tab's "Last calls" list off the state machine.
         /// Attempts rejected before they ring never reach here — those are recorded
         /// directly in the INVITE handler.</summary>
         private static void RecordCallHistory(VRPhoneEvent ev)
@@ -2145,6 +2174,7 @@ namespace VRPhoneController
             );
 
             session.AcceptRtpFromAny = acceptRtpFromAny;
+            RtpStats.Attach(session);
 
             lock (sipLock)
             {
@@ -2162,7 +2192,7 @@ namespace VRPhoneController
                     Console.WriteLine($"[AUDIO] Source error during call: {errorMsg}");
                     PrometheusMetricsNet.IncrementError();
                     PrometheusMetricsNet.IncrementAudioDeviceLost();
-                    PrometheusMetricsNet.SetAudioDeviceAvailable(false);
+                    ReportAudioDevices(playbackOk: PhoneStatus.Playback.Available, recordingOk: false);
 
                     EmitAudioEvent("audio_lost");
                 }
@@ -2188,6 +2218,7 @@ namespace VRPhoneController
                     }
 
                     activeMediaSession = null;
+                    RtpStats.Detach();
                 }
 
                 if (activeAudioEndPoint != null)
@@ -2443,6 +2474,7 @@ namespace VRPhoneController
             bool playbackOk = AudioDeviceMonitor.IsPlaybackDeviceAvailable(_resolvedPlaybackIndex);
             bool recordingOk = AudioDeviceMonitor.IsRecordingDeviceAvailable(_resolvedRecordingIndex);
             bool devicesOk = playbackOk && recordingOk;
+            ReportAudioDevices(playbackOk, recordingOk);
 
             if (!devicesOk && !_audioDeviceLost)
             {
@@ -2450,7 +2482,6 @@ namespace VRPhoneController
                 _audioDeviceLost = true;
                 Console.WriteLine($"[AUDIO] Device lost! Playback={playbackOk} Recording={recordingOk}");
                 PrometheusMetricsNet.IncrementAudioDeviceLost();
-                PrometheusMetricsNet.SetAudioDeviceAvailable(false);
 
                 EmitAudioEvent("audio_lost");
             }
@@ -2460,12 +2491,30 @@ namespace VRPhoneController
                 _audioDeviceLost = false;
                 Console.WriteLine("[AUDIO] Device recovered. Attempting audio restart...");
                 PrometheusMetricsNet.IncrementAudioDeviceRestored();
-                PrometheusMetricsNet.SetAudioDeviceAvailable(true);
 
                 AttemptFullAudioRecovery();
 
                 EmitAudioEvent("audio_restored");
             }
+        }
+
+        /// <summary>
+        /// Publishes which devices are in use. A configured device that does not exist counts as not
+        /// available: the Windows default stands in for it, which is rarely the one VRChat uses.
+        /// </summary>
+        private void ReportAudioDevices(bool playbackOk, bool recordingOk)
+        {
+            static PhoneStatus.AudioDevice Describe(string? configured, int index, string name, bool available)
+            {
+                bool wantsDefault = AudioDeviceHelper.IsDefault(configured);
+                return new(name, wantsDefault ? "" : configured!, wantsDefault || index >= 0, available);
+            }
+            PhoneStatus.Playback = Describe(config.AudioPlaybackDevice, _resolvedPlaybackIndex,
+                AudioDeviceHelper.GetPlaybackName(_resolvedPlaybackIndex), playbackOk);
+            PhoneStatus.Recording = Describe(config.AudioRecordingDevice, _resolvedRecordingIndex,
+                AudioDeviceHelper.GetRecordingName(_resolvedRecordingIndex), recordingOk);
+            PrometheusMetricsNet.SetAudioDeviceAvailable(
+                playbackOk && recordingOk && PhoneStatus.Playback.Found && PhoneStatus.Recording.Found);
         }
 
         /// <summary>

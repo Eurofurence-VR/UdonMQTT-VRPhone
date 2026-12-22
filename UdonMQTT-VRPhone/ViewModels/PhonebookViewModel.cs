@@ -53,6 +53,7 @@ namespace VRPhoneGUI.ViewModels
                 Entries.Add(new PhonebookEntryViewModel(i + 1, MarkDirty));
 
             LoadEntries(_configService.LoadConfig());
+            HasUnsavedChanges = false;     // filling the slots marked them as edited
 
             SaveCommand   = new RelayCommand(Save);
             ReloadCommand = new RelayCommand(Reload);

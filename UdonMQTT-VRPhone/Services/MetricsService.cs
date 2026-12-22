@@ -1,5 +1,3 @@
-using System.Net.Http;
-
 namespace VRPhoneGUI.Services
 {
     public class VRPhoneMetricsSnapshot
@@ -23,22 +21,24 @@ namespace VRPhoneGUI.Services
         public long DtmfSent { get; set; }
         public long DtmfReceived { get; set; }
         public long AudioDeviceLost { get; set; }
+        public long SipRegisterFailed { get; set; }
+        public long CallsMissed { get; set; }
+        public long CallsNotAnswered { get; set; }
+        public long CallsRejected { get; set; }
         public long Errors { get; set; }
         public double UptimeSeconds { get; set; }
         public double LastCallDurationSeconds { get; set; }
     }
 
-    public class MetricsService
+    public static class MetricsService
     {
-        private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
-
-        public async Task<VRPhoneMetricsSnapshot> FetchAsync(string host, int port)
+        /// <summary>The metrics of this process. They are not fetched over HTTP: the endpoint can be
+        /// missing (port in use) while the phone itself is fine.</summary>
+        public static async Task<VRPhoneMetricsSnapshot> ReadAsync()
         {
             try
             {
-                string url = $"http://{host}:{port}/metrics";
-                string text = await _http.GetStringAsync(url).ConfigureAwait(false);
-                return Parse(text);
+                return Parse(await VRPhoneController.PrometheusMetricsNet.ExportAsync().ConfigureAwait(false));
             }
             catch
             {
@@ -93,8 +93,8 @@ namespace VRPhoneGUI.Services
                     continue;
                 }
 
-                // Skip remaining labeled metrics
-                if (name.Contains('{')) continue;
+                // Skip remaining labeled metrics, except the call results
+                if (name.Contains('{') && !name.StartsWith("vrphone_call_results_total{")) continue;
 
                 if (double.TryParse(valStr, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out double v))
@@ -102,6 +102,8 @@ namespace VRPhoneGUI.Services
                     vals[name] = v;
                 }
             }
+
+            long Results(string result) => (long)GetVal(vals, $"vrphone_call_results_total{{result=\"{result}\"}}");
 
             return new VRPhoneMetricsSnapshot
             {
@@ -122,6 +124,10 @@ namespace VRPhoneGUI.Services
                 DtmfSent               = dtmfSent,
                 DtmfReceived           = dtmfReceived,
                 AudioDeviceLost        = (long)GetVal(vals, "vrphone_audio_device_lost_total"),
+                SipRegisterFailed      = (long)GetVal(vals, "vrphone_sip_register_failed_total"),
+                CallsMissed            = Results("missed"),
+                CallsNotAnswered       = Results("noanswer"),
+                CallsRejected          = Results("busy") + Results("nophone") + Results("offline") + Results("rejected"),
                 Errors                 = (long)GetVal(vals, "vrphone_errors_total"),
                 UptimeSeconds          = GetVal(vals, "vrphone_process_uptime_seconds"),
                 LastCallDurationSeconds = GetVal(vals, "vrphone_last_call_duration_seconds"),
