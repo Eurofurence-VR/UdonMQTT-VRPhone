@@ -34,6 +34,7 @@ New-Item -ItemType Directory -Force $releaseDir | Out-Null
 
 dotnet publish $project --configuration $Configuration --runtime $Rid --self-contained false --output $payload
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+Copy-Item (Join-Path $PSScriptRoot "LICENSE") (Join-Path $payload "LICENSE.txt")
 
 # --- ZIP: the tar of Windows writes ZIP files with forward slashes, relative to -C
 $zip = Join-Path $releaseDir "$app-$version-$Rid.zip"

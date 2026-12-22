@@ -2,7 +2,7 @@
 
 UdonMQTT-VRPhone is a SIP–MQTT telephony bridge for VRChat. It connects an in-world Udon phone prop — running on top of the UdonMQTT transport layer — to a real VoIP/SIP call, so that voice calls placed from inside VRChat are routed to and from an actual PBX or SIP softphone.
 
-The MQTT bridge used by the in-world prop is available at [UdonMQTT](https://github.com/eurofurence/UdonMQTT-Bridge).
+The MQTT bridge used by the in-world prop is available at [UdonMQTT](https://github.com/Eurofurence-VR/UdonMQTT-Bridge).
 
 ![VRPhone Controller Status tab during a call](docs/images/vrphone-status.png)
 
@@ -195,7 +195,7 @@ Defaults written on first run:
 ## Building from Source
 
 ```bash
-git clone https://github.com/eurofurence/UdonMQTT-VRPhone
+git clone https://github.com/Eurofurence-VR/UdonMQTT-VRPhone
 cd UdonMQTT-VRPhone
 dotnet build
 ```
