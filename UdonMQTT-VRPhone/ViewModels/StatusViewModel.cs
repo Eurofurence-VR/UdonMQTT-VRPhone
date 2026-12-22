@@ -159,8 +159,9 @@ namespace VRPhoneGUI.ViewModels
         public RelayCommand CopyLogCommand { get; }
         public RelayCommand OpenLogFolderCommand { get; }
         public RelayCommand RefreshNowCommand { get; }
+        public RelayCommand SeatPhoneCommand { get; }
 
-        public StatusViewModel(Func<bool> isRunning)
+        public StatusViewModel(Func<bool> isRunning, Action seatPhone)
         {
             _isRunning = isRunning;
 
@@ -171,6 +172,7 @@ namespace VRPhoneGUI.ViewModels
             CopyLogCommand       = new RelayCommand(CopyLog);
             OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
             RefreshNowCommand    = new RelayCommand(async () => await RefreshAsync());
+            SeatPhoneCommand     = new RelayCommand(seatPhone, () => PhoneConnected);
 
             _timer     = StartTimer(2000, async () => await RefreshAsync());
             _callTimer = StartTimer(100, RefreshCall);
@@ -222,6 +224,7 @@ namespace VRPhoneGUI.ViewModels
             SipText       = running ? PhoneStatus.SipText : "Not registered";
 
             PhoneConnected = running && PhoneStatus.PhoneMatched && !PhoneStatus.PhoneWrongName;
+            SeatPhoneCommand.RaiseCanExecuteChanged();
             PhoneText = !running || !PhoneStatus.PhoneMatched ? "Not found"
                 : PhoneStatus.PhoneWrongName ? "Unreachable: Player Name must match exactly"
                 : $"Connected, last heard {Ago(PhoneStatus.PhoneSeenUnixMs)}";

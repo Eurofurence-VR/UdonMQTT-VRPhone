@@ -18,9 +18,9 @@ namespace VRPhoneController
         // ---- Ingame config
         public string PlayerName { get; set; } = "VR Phone"; // used for display and as part of MQTT topic as md5hash of name, e.g. "udonmqtt/vrphone/5d41402abc4b2a76b9719d911017c592" (for "hello")
         public bool RequireDiscoveredPhone { get; set; }     // reject inbound INVITEs (480) and defer SIP registration until an ingame phone is discovery-matched
+        public bool AutoSeatPhone { get; set; }              // seat the ingame phone whenever it connects
         // ---- SIP (SIPSorcery)
-        public string? SipServer { get; set; }           // hostname/IP of your PBX (e.g. "pbx.local" or "1.2.3.4")
-        public int SipPort { get; set; }                 // typically 5060
+        public string? SipServer { get; set; }           // hostname/IP of your PBX (e.g. "pbx.local" or "1.2.3.4"), with ":port" when it is not 5060
         public string? SipDomain { get; set; }           // SIP domain/realm (often same as SipServer)
         public string? SipDisplayName { get; set; }      // caller ID name shown to callee
         public string? SipUsername { get; set; }         // extension/user
@@ -71,7 +71,7 @@ namespace VRPhoneController
             nameof(RingingFile), nameof(RingtoneFile), nameof(HangupFile), nameof(SoundVolume),
             nameof(DebugMode), nameof(LogsToMqtt), nameof(SipDisplayName),
             nameof(ConferenceEnabled), nameof(ConferenceRoom), nameof(ConferenceInviteExtension),
-            nameof(PhonebookEntries),
+            nameof(PhonebookEntries), nameof(AutoSeatPhone),
         };
 
         /// <summary>Settings that only affect the GUI application itself, never the running service.</summary>
@@ -112,10 +112,10 @@ namespace VRPhoneController
                 // ---- Ingame defaults
                 PlayerName = "VR Phone",
                 RequireDiscoveredPhone = false,
+                AutoSeatPhone = false,
 
                 // ---- SIP defaults
                 SipServer = "localhost",
-                SipPort = 5060,
                 SipDomain = "localhost",
                 SipDisplayName = "VRPhone",
                 SipUsername = "",
@@ -241,12 +241,6 @@ namespace VRPhoneController
                 changed = true;
             }
 
-            if (config.SipPort == 0)
-            {
-                config.SipPort = defaultConfig.SipPort;
-                changed = true;
-            }
-
             if (string.IsNullOrWhiteSpace(config.SipDomain))
             {
                 config.SipDomain = defaultConfig.SipDomain;
@@ -368,8 +362,8 @@ namespace VRPhoneController
             TryRead(root, "IngameBaseTopic", e => config.IngameBaseTopic = e.GetString());
             TryRead(root, "PlayerName", e => config.PlayerName = e.GetString() ?? config.PlayerName);
             TryRead(root, "RequireDiscoveredPhone", e => config.RequireDiscoveredPhone = e.GetBoolean());
+            TryRead(root, "AutoSeatPhone", e => config.AutoSeatPhone = e.GetBoolean());
             TryRead(root, "SipServer", e => config.SipServer = e.GetString());
-            TryRead(root, "SipPort", e => config.SipPort = e.GetInt32());
             TryRead(root, "SipDomain", e => config.SipDomain = e.GetString());
             TryRead(root, "SipDisplayName", e => config.SipDisplayName = e.GetString());
             TryRead(root, "SipUsername", e => config.SipUsername = e.GetString());

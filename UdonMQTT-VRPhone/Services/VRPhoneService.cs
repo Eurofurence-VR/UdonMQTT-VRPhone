@@ -56,6 +56,13 @@ namespace VRPhoneGUI.Services
             return true;
         }
 
+        /// <summary>Seats the ingame phone. Does nothing when not running.</summary>
+        public void SeatPhone()
+        {
+            var manager = _manager;
+            if (manager != null && IsRunning) _ = manager.SeatPhone();
+        }
+
         private void RunStartTask(VRPhoneController.Config config, bool skipIfRunning)
         {
             Task.Run(async () =>

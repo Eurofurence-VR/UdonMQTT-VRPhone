@@ -760,6 +760,7 @@ namespace VRPhoneController
             config.ConferenceRoom = fresh.ConferenceRoom;
             config.ConferenceInviteExtension = fresh.ConferenceInviteExtension;
             config.PhonebookEntries = fresh.PhonebookEntries;
+            config.AutoSeatPhone = fresh.AutoSeatPhone;
             debugMode = fresh.DebugMode;
 
             var loopKind = _currentLoop;
@@ -870,6 +871,7 @@ namespace VRPhoneController
             catch (Exception ex) { Console.WriteLine($"Failed to disconnect (MQTT): {ex.Message}"); }
 
             CancelIdleDelay();
+            Interlocked.Exchange(ref _autoSeat, null)?.Cancel();
             StopSipRegistration("shutdown");
             try { sipTransport.Shutdown(); } catch { /* ignore */ }
             try { (sipTransport as IDisposable)?.Dispose(); } catch { /* ignore */ }
@@ -998,6 +1000,7 @@ namespace VRPhoneController
 
             if (newMatch)
             {
+                ScheduleAutoSeat();
                 WarnOnTopicMismatch(phone);
 
                 // Send reset to synchronize state with the newly matched phone
@@ -1706,6 +1709,7 @@ namespace VRPhoneController
 
                 case "reset":
                     ResetState();
+                    ScheduleAutoSeat();     // the phone greets with a reset whenever its client joined
                     return;
 
                 case "startconference":
@@ -2427,6 +2431,43 @@ namespace VRPhoneController
             {
                 _inPublishLog = false;
             }
+        }
+
+        // Milliseconds before the first order and between the two. Right after a join the world may still
+        // load the player; an order to a phone that sits changes nothing.
+        private static readonly int[] _autoSeatDelays = { 3000, 12000 };
+        private CancellationTokenSource? _autoSeat;
+
+        /// <summary>
+        /// Seats a phone that just connected, if the settings ask for it. A phone that stands up
+        /// later is left alone until it connects again.
+        /// </summary>
+        private void ScheduleAutoSeat()
+        {
+            var cts = new CancellationTokenSource();
+            Interlocked.Exchange(ref _autoSeat, cts)?.Cancel();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    foreach (int delay in _autoSeatDelays)
+                    {
+                        await Task.Delay(delay, cts.Token).ConfigureAwait(false);
+                        if (config.AutoSeatPhone && HasMatchedPhone && _mqttOnline)
+                            await SeatPhone().ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) { /* connected again, or shutting down */ }
+            });
+        }
+
+        /// <summary>
+        /// Orders the ingame phone's player into the phone's station. The world has no answer to it.
+        /// </summary>
+        public async Task SeatPhone()
+        {
+            Console.WriteLine("Seating the ingame phone.");
+            await PublishText(stateTopic, "t1").ConfigureAwait(false);
         }
 
         /// <summary>
