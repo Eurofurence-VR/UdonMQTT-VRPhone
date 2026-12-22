@@ -100,17 +100,17 @@ namespace VRPhoneGUI.ViewModels
             get => _config.RequireDiscoveredPhone;
             set { _config.RequireDiscoveredPhone = value; OnPropertyChanged(); Dirty(); }
         }
+        public bool AutoSeatPhone
+        {
+            get => _config.AutoSeatPhone;
+            set { _config.AutoSeatPhone = value; OnPropertyChanged(); Dirty(); }
+        }
 
         // ── SIP ───────────────────────────────────────────────────────────────
         public string SipServer
         {
             get => _config.SipServer ?? "";
             set { _config.SipServer = value; OnPropertyChanged(); Dirty(); }
-        }
-        public int SipPort
-        {
-            get => _config.SipPort;
-            set { _config.SipPort = value; OnPropertyChanged(); Dirty(); }
         }
         public string SipDomain
         {

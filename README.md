@@ -66,6 +66,8 @@ The status tab shows the live state of the VRPhone service after it is started.
 | Playback, Recording | The audio devices in use. Red when a configured device does not exist and the Windows default stands in for it, or when the device disappeared. The devices are chosen when the service starts, so restart it after plugging a missing one in |
 | Phonebook | Whether the phonebook server runs, and when VRChat last downloaded the phonebook |
 
+**Seat Phone** puts the player of the ingame phone into the phone's seat in the world, for example after the client joined again. It is available while the ingame phone is connected and needs a world whose phone has a seat (VR Phone World Edition 3.4 or newer). The world does not report back whether the player sits. With **Seat the ingame phone when it connects** (`AutoSeatPhone`) in the settings the app does it by itself each time the phone's client joins the world; a phone that is stood up later stays up until it joins again.
+
 **Call:** who the phone is talking to, the talk time, and the voice packets received, lost and sent. "No voice from the other side" appears when a call has been up for 3 seconds without voice packets arriving. The level meters show both audio devices: **From VRChat** is what the caller hears, **To VRChat** what VRChat hears. Red means the voice is distorted.
 
 **Statistics:** calls answered, missed, not answered (outgoing) and rejected (busy, no ingame phone, MQTT offline, own number), SIP invites in and out, duration of the last call, uptime, keypad tones (DTMF), lost audio devices, failed SIP registrations, MQTT messages and connection changes, and errors.
@@ -84,12 +86,12 @@ A telephone appears in the notification area while the ingame phone is connected
 
 All settings are edited in-app. Changes are not applied until **Save** is clicked. The number of unsaved changes is shown next to the buttons.
 
-While the service is running, **Save** applies hot-reloadable settings immediately: sound files (ringing, ringtone, hangup), volume, debug mode, log mirroring, SIP display name, conference settings, and the phonebook. A ringtone or ringback loop that is currently playing picks up a changed file or volume on the spot. All other settings (MQTT connection, topics, player name, SIP connection, audio devices, HTTP endpoints) stay pending: the status bar lists them and offers a **Restart Service** button - the service restarts in-app, the application does not need to be closed.
+While the service is running, **Save** applies hot-reloadable settings immediately: sound files (ringing, ringtone, hangup), volume, debug mode, log mirroring, automatic seating, SIP display name, conference settings, and the phonebook. A ringtone or ringback loop that is currently playing picks up a changed file or volume on the spot. All other settings (MQTT connection, topics, player name, SIP connection, audio devices, HTTP endpoints) stay pending: the status bar lists them and offers a **Restart Service** button - the service restarts in-app, the application does not need to be closed.
 
 | Group | Settings |
 |---|---|
-| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, debug mode, auto-start on launch, log mirroring to MQTT, require a matched ingame phone |
-| **SIP** | SIP server, port, domain, display name, username, password, local bind address, local port |
+| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, debug mode, auto-start on launch, log mirroring to MQTT, require a matched ingame phone, seat the ingame phone when it connects |
+| **SIP** | SIP server, domain, username, password, display name, local bind address, local port |
 | **Audio** | Playback device, recording device, ringing sound file, ringtone file, hangup sound file, volume |
 | **Monitoring** | Metrics host, metrics port |
 | **Conference** | Enable, conference room, invite extension |
@@ -169,8 +171,8 @@ Defaults written on first run:
 | `IgnoreCertErrors` | `false` | Ignore all certificate errors |
 | `IngameBaseTopic` | `udonmqtt/vrphone` | Base MQTT topic prefix |
 | `PlayerName` | `VR Phone` | In-game display name; its md5 hash forms the signalling topics (case-sensitive) |
-| `SipServer` | `localhost` | SIP PBX hostname or IP |
-| `SipPort` | `5060` | SIP port |
+| `AutoSeatPhone` | `false` | Seat the ingame phone each time its client joins the world |
+| `SipServer` | `localhost` | SIP PBX hostname or IP. A port other than 5060 goes behind it (`pbx.local:5070`), here and in `SipDomain` |
 | `SipDomain` | `localhost` | SIP domain / realm |
 | `SipDisplayName` | `VRPhone` | Caller ID name shown to the remote party |
 | `SipUsername` | _(empty)_ | SIP extension or account name |

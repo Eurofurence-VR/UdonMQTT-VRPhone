@@ -137,8 +137,12 @@
 
                             <GroupBox Header="Connection status">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Content="_Refresh Now"
-                                            Command="{Binding RefreshNowCommand}" ToolTip="Auto-refreshes every 2 s"/>
+                                    <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                                        <Button Content="_Refresh Now" Command="{Binding RefreshNowCommand}" ToolTip="Auto-refreshes every 2 s"/>
+                                        <Button Content="Seat _Phone" Command="{Binding SeatPhoneCommand}" Margin="0,6,0,0"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                ToolTip="Puts the ingame phone's player into the phone's seat in the world. Needs a connected ingame phone."/>
+                                    </StackPanel>
                                     <StackPanel>
                                         <DockPanel Margin="0,2" Background="Transparent" ToolTip="Connection to the MQTT broker, which carries the commands of the ingame phone.">
                                             <c:Bevel Style="{StaticResource Lamp}" Background="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
@@ -559,6 +563,10 @@
                                                   IsChecked="{Binding RequireDiscoveredPhone}"
                                                   Margin="0,0,20,6"
                                                   ToolTip="Reject incoming calls (480) and only register the SIP extension while an ingame phone is discovery-matched to this player."/>
+                                        <CheckBox Content="Seat the ingame phone when it connects"
+                                                  IsChecked="{Binding AutoSeatPhone}"
+                                                  Margin="0,0,20,6"
+                                                  ToolTip="Does what the Seat Phone button does, whenever the phone's client joins the world."/>
                                     </WrapPanel>
                                 </Grid>
                             </GroupBox>
@@ -586,32 +594,27 @@
                                     <Label Grid.Row="0" Grid.Column="0" Content="SIP Server" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
                                              Text="{Binding SipServer, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Hostname or IP of your PBX"/>
+                                             ToolTip="Hostname or IP of your PBX. A port other than 5060 goes behind it: pbx.local:5070, here and in SIP Domain."/>
 
-                                    <Label Grid.Row="0" Grid.Column="3" Content="SIP Port" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="0" Grid.Column="3" Content="SIP Domain" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
-                                             Text="{Binding SipPort, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Usually 5060"/>
-
-                                    <Label Grid.Row="2" Grid.Column="0" Content="SIP Domain" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding SipDomain, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="SIP domain/realm (often same as SIP Server)"/>
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="Display Name" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="4"
-                                             Text="{Binding SipDisplayName, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Caller ID name shown to the callee"/>
-
-                                    <Label Grid.Row="4" Grid.Column="0" Content="SIP Username" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                    <Label Grid.Row="2" Grid.Column="0" Content="SIP Username" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding SipUsername, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Extension / account number"/>
 
-                                    <Label Grid.Row="4" Grid.Column="3" Content="SIP Password" VerticalAlignment="Center"/>
-                                    <PasswordBox Grid.Row="4" Grid.Column="4"
+                                    <Label Grid.Row="2" Grid.Column="3" Content="SIP Password" VerticalAlignment="Center"/>
+                                    <PasswordBox Grid.Row="2" Grid.Column="4"
                                                  x:Name="SipPasswordBox"
                                                  PasswordChanged="SipPasswordBox_PasswordChanged"/>
+
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Display Name" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                             Text="{Binding SipDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Caller ID name shown to the callee"/>
 
                                     <Label Grid.Row="6" Grid.Column="0" Content="Local Address" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="6" Grid.Column="1"

@@ -45,7 +45,7 @@ namespace VRPhoneGUI.ViewModels
             Settings       = new SettingsViewModel(_configService, _service);
             var config     = Settings.GetConfig();
 
-            Status = new StatusViewModel(() => IsRunning);
+            Status = new StatusViewModel(() => IsRunning, _service.SeatPhone);
 
             Phonebook = new PhonebookViewModel(_configService);
 
