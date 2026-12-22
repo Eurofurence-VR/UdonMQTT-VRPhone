@@ -393,6 +393,14 @@ namespace VRPhoneController
 
                     if (inDialog)
                     {
+                        // The user agent takes the requests of the running call. Nobody else answers
+                        // the rest, and the PBX would repeat it for 32 seconds.
+                        bool ours = userAgent.Dialogue?.CallId == req.Header.CallId;
+                        if (ours && req.Method is (SIPMethodsEnum.BYE or SIPMethodsEnum.INVITE or SIPMethodsEnum.REFER or SIPMethodsEnum.NOTIFY))
+                            return;
+
+                        await sipTransport.SendResponseAsync(SIPResponse.GetResponse(req,
+                            ours ? SIPResponseStatusCodesEnum.NotImplemented : SIPResponseStatusCodesEnum.CallLegTransactionDoesNotExist, null));
                         return;
                     }
 
@@ -508,7 +516,10 @@ namespace VRPhoneController
             // UDP channel is the simplest/most common for PBX LAN setups. TLS support can be added later if needed.
             sipTransport.AddSIPChannel(new SIPUDPChannel(new IPEndPoint(localSipAddress, localSipPort)));
 
-            userAgent = new SIPUserAgent(sipTransport, null, true);
+            // Not exclusive: with exclusive use of the transport the user agent answers every request
+            // outside a call as well, after the handler above has done so. An ACK then gets a 405, which
+            // Asterisk acknowledges with the next ACK, and so on without end.
+            userAgent = new SIPUserAgent(sipTransport, null, false);
 
             // Handle in-dialog OPTIONS that SipSorcery's dialog layer would otherwise 405.
             userAgent.OnTransactionTraceMessage += (tx, msg) =>
@@ -1780,6 +1791,8 @@ namespace VRPhoneController
 
             // Create SDP offer ourselves so we can fix BOTH c= and o=
             var offer = session.CreateOffer(localIp);
+            // The user agent does this only for offers of its own. Without it the session refuses the answer.
+            session.SetLocalDescription(SdpType.offer, offer);
             offer.Connection.ConnectionAddress = localIp.ToString(); // c=
             offer.AddressOrHost = localIp.ToString();                // o=
 
@@ -1850,7 +1863,14 @@ namespace VRPhoneController
             var session = CreateMediaSession(acceptRtpFromAny: true);
             lock (sipLock) { activeMediaSession = session; }
 
-            await userAgent.Answer(uas, session).ConfigureAwait(false);
+            if (!await userAgent.Answer(uas, session).ConfigureAwait(false))
+            {
+                soundPlayer.StopLoop();
+                _currentLoop = null;
+                CleanupActiveSession();
+                EmitEndedOnce(uas.CallRequest?.Header?.From?.FromURI?.User);
+                throw new Exception("The call could not be answered.");
+            }
 
             _hangupBlockedUntilUtc = DateTime.UtcNow + _minHangupDelay;
             if (debugMode) Console.WriteLine($"[CALL] Hangup locked until {_hangupBlockedUntilUtc:O} (answered)");
@@ -2207,6 +2227,7 @@ namespace VRPhoneController
             {
                 if (activeMediaSession != null)
                 {
+                    RtpStats.Detach();
                     try
                     {
                         activeMediaSession.Close("normal call end");
@@ -2218,7 +2239,6 @@ namespace VRPhoneController
                     }
 
                     activeMediaSession = null;
-                    RtpStats.Detach();
                 }
 
                 if (activeAudioEndPoint != null)

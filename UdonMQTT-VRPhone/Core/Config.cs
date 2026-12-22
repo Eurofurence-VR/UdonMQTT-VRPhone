@@ -20,12 +20,11 @@ namespace VRPhoneController
         public bool RequireDiscoveredPhone { get; set; }     // reject inbound INVITEs (480) and defer SIP registration until an ingame phone is discovery-matched
         // ---- SIP (SIPSorcery)
         public string? SipServer { get; set; }           // hostname/IP of your PBX (e.g. "pbx.local" or "1.2.3.4")
-        public int SipPort { get; set; }                 // typically 5060 (UDP/TCP) or 5061 (TLS)
+        public int SipPort { get; set; }                 // typically 5060
         public string? SipDomain { get; set; }           // SIP domain/realm (often same as SipServer)
         public string? SipDisplayName { get; set; }      // caller ID name shown to callee
         public string? SipUsername { get; set; }         // extension/user
         public string? SipPassword { get; set; }
-        public bool SipUseTls { get; set; }              // SIP over TLS (not media SRTP)
         public string? SipLocalAddress { get; set; }     // local IP to bind SIP socket, null = all interfaces
         public int SipLocalPort { get; set; }            // local listen port for SIP, 0 = OS choose
 
@@ -121,7 +120,6 @@ namespace VRPhoneController
                 SipDisplayName = "VRPhone",
                 SipUsername = "",
                 SipPassword = "",
-                SipUseTls = false,
                 SipLocalAddress = "0.0.0.0",
                 SipLocalPort = 0,
 
@@ -262,7 +260,6 @@ namespace VRPhoneController
             }
 
             // SipUsername / SipPassword: empty string is a valid default, no merge needed
-            // SipUseTls: boolean, false is a valid default, no merge needed
             // SipLocalPort: 0 means OS-chosen, valid default, no merge needed
 
             if (string.IsNullOrWhiteSpace(config.SipLocalAddress))
@@ -377,7 +374,6 @@ namespace VRPhoneController
             TryRead(root, "SipDisplayName", e => config.SipDisplayName = e.GetString());
             TryRead(root, "SipUsername", e => config.SipUsername = e.GetString());
             TryRead(root, "SipPassword", e => config.SipPassword = e.GetString());
-            TryRead(root, "SipUseTls", e => config.SipUseTls = e.GetBoolean());
             TryRead(root, "SipLocalAddress", e => config.SipLocalAddress = e.GetString());
             TryRead(root, "SipLocalPort", e => config.SipLocalPort = e.GetInt32());
             TryRead(root, "AudioPlaybackDevice", e => config.AudioPlaybackDevice = e.GetString() ?? config.AudioPlaybackDevice);

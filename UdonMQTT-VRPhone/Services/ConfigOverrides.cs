@@ -110,7 +110,7 @@ namespace VRPhoneGUI.Services
 
         /// <summary>
         /// PascalCase → kebab-case for help text. Runs of capitals are kept together so acronyms
-        /// stay intact (SipServer → sip-server, UseTLS → use-tls, SipUseTls → sip-use-tls).
+        /// stay intact (SipServer → sip-server, UseTLS → use-tls).
         /// </summary>
         public static string ToKebab(string name)
         {

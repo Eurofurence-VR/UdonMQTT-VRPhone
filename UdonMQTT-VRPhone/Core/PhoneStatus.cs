@@ -90,9 +90,11 @@ namespace VRPhoneController
             public uint Ssrc;
             public long First = -1, Highest, InSeries;
             public long LastReceivedMs;
+            private long _sent;
 
             public long Lost => LostBefore + (First < 0 ? 0 : Math.Max(0, Highest - First + 1 - InSeries));
-            public long Sent => Session.AudioRtcpSession?.PacketsSentCount ?? 0;
+            /// <summary>The session forgets its count when the call ends, so the highest one seen stays.</summary>
+            public long Sent => _sent = Math.Max(_sent, Session?.AudioRtcpSession?.PacketsSentCount ?? 0);
         }
 
         /// <summary>Follows the media session of a call until the next one or <see cref="Detach"/>.</summary>
@@ -105,18 +107,24 @@ namespace VRPhoneController
             }
             session.OnRtpPacketReceived += (_, media, packet) =>
             {
-                if (media != SDPMediaTypesEnum.audio) return;
-                lock (gate)
-                {
-                    if (current == null || !ReferenceEquals(current.Session, session)) return;
-                    Count(current, packet.Header.SyncSource, packet.Header.SequenceNumber);
-                }
+                if (media == SDPMediaTypesEnum.audio) Received(session, packet.Header);
             };
+            // keypad tones travel in the same numbered stream, but come through this event only
+            session.OnRtpEvent += (_, _, header) => Received(session, header);
         }
 
         public static void Detach()
         {
             lock (gate) FinishLocked();
+        }
+
+        private static void Received(RTPSession session, RTPHeader header)
+        {
+            lock (gate)
+            {
+                if (current == null || !ReferenceEquals(current.Session, session)) return;
+                Count(current, header.SyncSource, header.SequenceNumber);
+            }
         }
 
         /// <summary>Totals over all calls.</summary>
@@ -156,6 +164,7 @@ namespace VRPhoneController
         {
             s.Received++;
             s.LastReceivedMs = Environment.TickCount64;
+            _ = s.Sent;
             long extended = seq;
             if (s.First >= 0 && ssrc == s.Ssrc)
             {
