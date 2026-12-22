@@ -4,6 +4,8 @@ UdonMQTT-VRPhone is a SIP–MQTT telephony bridge for VRChat. It connects an in-
 
 The MQTT bridge used by the in-world prop is available at [UdonMQTT](https://github.com/eurofurence/UdonMQTT-Bridge).
 
+![VRPhone Controller Status tab during a call](docs/images/vrphone-status.png)
+
 ---
 
 ## Overview
@@ -17,7 +19,8 @@ The application provides:
 - **Audio I/O** — full-duplex playback and recording via WASAPI with configurable device selection and notification sounds
 - **Phone discovery** — MQTT-based detection of in-world phone UUIDs so the controller can route to the right prop
 - **One-click start/stop** with a live status indicator
-- **Live status dashboard** showing connection states and call statistics
+- **Live status dashboard** with connection states and their reasons, the running call, audio levels and call statistics
+- **Tray icon** that shows the ingame phone and calls
 - **Settings editor** for all configuration options (no manual JSON editing)
 - **Persistent console log** with timestamps, auto-scroll, and log rotation
 - **Prometheus metrics** endpoint for real-time observability
@@ -35,13 +38,15 @@ The application provides:
 
 ## Getting Started
 
-1. Download the latest release and run `UdonMQTT-VRPhone.exe`.
+1. Download the latest release and install it:
+   - `UdonMQTT-VRPhone-<version>-Setup.exe` installs for the current user, without administrator rights, and updates an existing installation. `/S` installs silently, `/D=<folder>` (last argument, no quotes) sets the folder.
+   - `UdonMQTT-VRPhone-<version>-win-x64.zip` is the portable version: unpack the `UdonMQTT-VRPhone` folder anywhere and run `UdonMQTT-VRPhone.exe` in it.
 2. Open the **Settings** tab and configure your MQTT broker, SIP server credentials, and audio devices.
 3. Click **Save**, then switch to the **Status** tab and click **Start**.
 4. Enter the VRChat world containing the UdonMQTT phone prop. The controller discovers the in-world phone automatically over MQTT.
-5. Status cards update every 2 seconds. Console output appears in the log panel below.
+5. The status updates every 2 seconds, the running call at once. Console output appears in the log panel below.
 
-Configuration is stored at `%LOCALAPPDATA%\VRPhoneCTRL\mqtt_config.json` and is created automatically with defaults on first run.
+Configuration is stored at `%LOCALAPPDATA%\VRPhoneCTRL\mqtt_config.json` and is created automatically with defaults on first run. Updates keep it; the uninstaller deletes it, with the logs, only when you tick that option.
 
 ---
 
@@ -51,40 +56,48 @@ Configuration is stored at `%LOCALAPPDATA%\VRPhoneCTRL\mqtt_config.json` and is 
 
 The status tab shows the live state of the VRPhone service after it is started.
 
-**Connection status cards:**
+**Connection status:**
 
-| Card | Description |
+| Field | Description |
 |---|---|
 | MQTT Broker | Whether the MQTT client is connected to the broker |
-| SIP Server | Whether the SIP client is registered with the PBX |
-| Audio Device | Whether the configured audio device is available |
-| Call | Whether a call is currently active |
-| Call State | Current call state (Idle, Dialing, Ringing, In Call, Ended) |
-| Uptime | Service uptime in HH:MM:SS |
+| SIP Server | Registration with the PBX, with the reason when there is none: waiting for the ingame phone (`RequireDiscoveredPhone`), no answer from the server, refused |
+| Ingame Phone | Whether the phone of this player announces itself, and when it did last. "Unreachable" means `PlayerName` does not match the display name exactly |
+| Playback, Recording | The audio devices in use. Red when a configured device does not exist and the Windows default stands in for it, or when the device disappeared. The devices are chosen when the service starts, so restart it after plugging a missing one in |
+| Phonebook | Whether the phonebook server runs, and when VRChat last downloaded the phonebook |
 
-**Counter cards:** Calls Started, Calls Ended, SIP Invites In, SIP Invites Out, DTMF Sent, DTMF Received, MQTT Published, MQTT Received, Errors, Audio Device Lost, MQTT Reconnects, Last Call Duration.
+**Call:** who the phone is talking to, the talk time, and the voice packets received, lost and sent. "No voice from the other side" appears when a call has been up for 3 seconds without voice packets arriving. The level meters show both audio devices: **From VRChat** is what the caller hears, **To VRChat** what VRChat hears. Red means the voice is distorted.
 
-**Last calls:** the 20 most recent call attempts, newest first — time, direction (`in`/`out`), number, outcome and talk time. Outcomes are `answered` (green), `ringing` (amber, still in progress) and, in red, the ways a call never connected: `missed`, `no-answer`, `busy`, `no-phone` (rejected 480 because no ingame phone was matched — see `RequireDiscoveredPhone`), `offline` (rejected 503 because MQTT was down) and `rejected` (self-call). Attempts the PBX was turned away on are listed too, so a phone nobody can reach still shows who tried. The list body is a fixed 12 rows tall and scrolls beyond that, so a busy phone cannot push the console log down the tab. The list lives in memory only and is not persisted across restarts; a display name sent by the PBX appears as the row tooltip.
+**Statistics:** calls answered, missed, not answered (outgoing) and rejected (busy, no ingame phone, MQTT offline, own number), SIP invites in and out, duration of the last call, uptime, keypad tones (DTMF), lost audio devices, failed SIP registrations, MQTT messages and connection changes, and errors.
 
-Metrics are fetched from the Prometheus endpoint exposed by the VRPhone service (configurable host/port). A banner is shown when metrics are unavailable. The **Refresh** button forces an immediate update. The last-calls list is read in-process, so it stays live even when the metrics endpoint is not reachable.
+**Last calls:** the 20 most recent call attempts, newest first — time, direction (`in`/`out`), number, outcome and talk time. Outcomes are `answered` (green), `ringing` (blue, still in progress) and, in red, the ways a call never connected: `missed`, `no-answer`, `busy`, `no-phone` (rejected 480 because no ingame phone was matched — see `RequireDiscoveredPhone`), `offline` (rejected 503 because MQTT was down) and `rejected` (self-call). Attempts the PBX was turned away on are listed too, so a phone nobody can reach still shows who tried. The list body is a fixed 12 rows tall and scrolls beyond that, so a busy phone cannot push the console log down the tab. The list lives in memory only and is not persisted across restarts; a display name sent by the PBX appears as the row tooltip.
 
-**Console log:** Timestamped output from the VRPhone service, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\VRPhoneCTRL\VRPhoneCTRL_*.log` with rotation (max 5 files).
+The status reads its values in-process, so a metrics-port conflict cannot blank it. The **Refresh Now** button forces an immediate update.
+
+**Console log:** Timestamped output from the VRPhone service with severity coloring, a text filter, Copy and Open-Log-Folder buttons, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\VRPhoneCTRL\VRPhoneCTRL_*.log` with rotation (max 5 files).
+
+### Tray Icon
+
+A telephone appears in the notification area while the ingame phone is connected. A hand reaches for it while it rings, and the handset is off during a call. Pointing at it shows the registration and the call. Double-click opens the window; right-click offers **Open** and **Stop**.
 
 ### Settings Tab
 
-All settings are edited in-app. Changes are not applied until **Save** is clicked. Unsaved changes are indicated in the status bar.
+All settings are edited in-app. Changes are not applied until **Save** is clicked. The number of unsaved changes is shown next to the buttons.
 
 While the service is running, **Save** applies hot-reloadable settings immediately: sound files (ringing, ringtone, hangup), volume, debug mode, log mirroring, SIP display name, conference settings, and the phonebook. A ringtone or ringback loop that is currently playing picks up a changed file or volume on the spot. All other settings (MQTT connection, topics, player name, SIP connection, audio devices, HTTP endpoints) stay pending: the status bar lists them and offers a **Restart Service** button - the service restarts in-app, the application does not need to be closed.
 
 | Group | Settings |
 |---|---|
-| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, auto-start on launch |
+| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, debug mode, auto-start on launch, log mirroring to MQTT, require a matched ingame phone |
 | **SIP** | SIP server, port, domain, display name, username, password, TLS toggle, local bind address, local port |
 | **Audio** | Playback device, recording device, ringing sound file, ringtone file, hangup sound file, volume |
-| **Monitoring** | Prometheus host, Prometheus port |
-| **Debug** | Debug mode toggle |
+| **Monitoring** | Metrics host, metrics port |
+| **Conference** | Enable, conference room, invite extension |
+| **Phonebook** | HTTP host, HTTP port of the phonebook server |
 
-**Reset Defaults** restores all fields to built-in defaults without saving. **Reload** discards unsaved edits and reloads from disk.
+![VRPhone Controller Settings tab](docs/images/vrphone-settings.png)
+
+**Reset Defaults** restores all fields to built-in defaults without saving. **Reload from Disk** discards unsaved edits and reloads from disk.
 
 ---
 
@@ -125,7 +138,19 @@ Volume applies to all three sounds (0.0–1.0, default 0.8). WAV and MP3 formats
 
 VRPhone exposes Prometheus metrics at `http://127.0.0.1:9185/metrics` (configurable via `PrometheusMetricsHost` and `PrometheusMetricsPort`).
 
-Key metrics: MQTT connection state and message counters, SIP registration state, audio device availability, call state gauges, DTMF sent/received counts, call duration, error counts, and process uptime.
+| Metric | Meaning |
+|---|---|
+| `vrphone_mqtt_connected`, `vrphone_mqtt_messages_published_total`, `vrphone_mqtt_messages_received_total`, `vrphone_mqtt_connection_changes_total` | MQTT connection |
+| `vrphone_sip_registered`, `vrphone_sip_register_success_total`, `vrphone_sip_register_failed_total` | Registration with the PBX. A PBX that does not answer counts as not registered |
+| `vrphone_ingame_phone_connected`, `vrphone_ingame_phone_last_seen_timestamp_seconds` | The phone in the world |
+| `vrphone_call_active`, `vrphone_call_state{state}`, `vrphone_calls_started_total`, `vrphone_calls_ended_total`, `vrphone_last_call_duration_seconds` | Calls |
+| `vrphone_call_results_total{result}` | Finished call attempts: `answered`, `missed`, `noanswer`, `busy`, `nophone`, `offline`, `rejected` |
+| `vrphone_sip_invite_in_total`, `vrphone_sip_invite_out_total`, `vrphone_sip_invite_rejected_busy_total`, `vrphone_sip_invite_rejected_no_phone_total` | SIP invites |
+| `vrphone_rtp_packets_received_total`, `vrphone_rtp_packets_lost_total`, `vrphone_rtp_packets_sent_total` | Voice packets |
+| `vrphone_audio_device_available`, `vrphone_audio_device_lost_total`, `vrphone_audio_device_restored_total` | Audio devices. 0 also when a configured device does not exist |
+| `vrphone_phonebook_server_running`, `vrphone_phonebook_requests_total`, `vrphone_phonebook_last_request_timestamp_seconds` | Phonebook server |
+| `vrphone_dtmf_sent_total{digit}`, `vrphone_dtmf_received_total{digit}` | Keypad tones |
+| `vrphone_errors_total`, `vrphone_process_uptime_seconds`, `vrphone_build_info{version}` | Process |
 
 ---
 
@@ -176,6 +201,14 @@ dotnet build
 
 Requires the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). The project targets `net8.0-windows` (WPF).
 
+To build the two release files (portable ZIP and installer) into `out\release`:
+
+```powershell
+.\build-publish.ps1
+```
+
+The installer is an [NSIS](https://nsis.sourceforge.io) script in `installer/`; the build script downloads the NSIS version it needs. `tools/make-panel.ps1` composes the picture on the Status tab from the icons in `tools/win95`.
+
 To produce a self-contained executable:
 
 ```bash
@@ -189,10 +222,11 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 UdonMQTT-VRPhone/
 ├── Core/               # VRPhone engine (SIP, MQTT, audio, phone discovery, Prometheus)
-├── Services/           # Service lifecycle, config I/O, metrics fetching, console capture
-├── ViewModels/         # MVVM view models (MainViewModel, SettingsViewModel, StatusViewModel)
-├── Converters/         # WPF value converters (bool → color/visibility, call state → color, uptime)
-├── MainWindow.xaml     # Two-tab UI (Status + Settings)
+├── Services/           # Service lifecycle, config I/O, metrics reading, console capture, audio levels, tray icon
+├── ViewModels/         # MVVM view models (Main, Status, Phonebook, Settings)
+├── Controls/           # Classic 3D borders, level meter, icons read from Windows files
+├── Converters/         # WPF value converters (bool → color/visibility, call result → color, uptime)
+├── MainWindow.xaml     # Three-tab UI (Status, Phonebook, Settings)
 └── App.xaml            # Application entry point and theme resources
 ```
 

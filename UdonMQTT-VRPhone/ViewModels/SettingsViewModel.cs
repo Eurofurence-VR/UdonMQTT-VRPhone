@@ -302,6 +302,8 @@ namespace VRPhoneGUI.ViewModels
             HasUnsavedChanges = _changedProperties.Count > 0;
             StatusMessage     = "";
             OnPropertyChanged(nameof(ChangedProperties));
+            OnPropertyChanged(nameof(UnsavedCount));
+            OnPropertyChanged(nameof(ChangedSummary));
         }
 
         private void Save()
@@ -310,6 +312,8 @@ namespace VRPhoneGUI.ViewModels
             _changedProperties.Clear();
             HasUnsavedChanges = false;
             OnPropertyChanged(nameof(ChangedProperties));
+            OnPropertyChanged(nameof(UnsavedCount));
+            OnPropertyChanged(nameof(ChangedSummary));
 
             var running = _service.RunningConfig;
             if (running == null)

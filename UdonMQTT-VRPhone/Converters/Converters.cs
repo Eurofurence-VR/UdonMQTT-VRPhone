@@ -13,8 +13,8 @@ namespace VRPhoneGUI.Converters
         {
             bool ok = value is bool b && b;
             return ok
-                ? new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E))
-                : new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44));
+                ? new SolidColorBrush(Color.FromRgb(0x00, 0xFF, 0x00))
+                : new SolidColorBrush(Color.FromRgb(0xFF, 0x00, 0x00));
         }
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
@@ -86,77 +86,63 @@ namespace VRPhoneGUI.Converters
     }
 
     /// <summary>
-    /// Maps a call-state string to a SolidColorBrush for coloring the call state display.
+    /// Returns red for true (stale/problem), black otherwise. For value displays whose
+    /// health is tracked by a separate bool (e.g. last-PING age).
     /// </summary>
-    public class CallStateBrushConverter : IValueConverter
+    public class BoolToWarnBrushConverter : IValueConverter
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            string state = value is string s ? s.ToLowerInvariant() : "unknown";
-            return state switch
-            {
-                "incall"   => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)), // green
-                "incoming" => new SolidColorBrush(Color.FromRgb(0xF1, 0x3C, 0xA3)), // hot pink
-                "dialing"  => new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x33)), // festival amber
-                "ringing"  => new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x33)), // festival amber
-                "ended"    => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), // red
-                "idle"     => new SolidColorBrush(Color.FromRgb(0x7A, 0x8F, 0xA0)), // cool slate
-                "reset"    => new SolidColorBrush(Color.FromRgb(0x7A, 0x8F, 0xA0)), // cool slate
-                _          => new SolidColorBrush(Color.FromRgb(0x7A, 0x8F, 0xA0)), // cool slate
-            };
-        }
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotSupportedException();
-    }
+        private static readonly SolidColorBrush Warn   = new(Color.FromRgb(0xC0, 0x00, 0x00));
+        private static readonly SolidColorBrush Normal = new(Color.FromRgb(0x00, 0x00, 0x00));
 
-    /// <summary>Capitalizes the first letter of a string.</summary>
-    public class CapitalizeConverter : IValueConverter
-    {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (value is string s && s.Length > 0)
-                return char.ToUpperInvariant(s[0]) + s[1..];
-            return value ?? "";
-        }
+            => value is bool b && b ? Warn : Normal;
+
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
     }
 
     /// <summary>
-    /// Returns Hot Pink when the named property is in the changed set; Cool Slate otherwise.
-    /// Value: IReadOnlySet&lt;string&gt;, Parameter: property name.
+    /// Colors a console log line by severity: errors red, warnings yellow, debug gray,
+    /// everything else console green.
     /// </summary>
-    public class ChangedPropertyBrushConverter : IValueConverter
+    public class LogLineBrushConverter : IValueConverter
     {
-        private static readonly SolidColorBrush Changed   = new(Color.FromRgb(0xF1, 0x3C, 0xA3));
-        private static readonly SolidColorBrush Unchanged = new(Color.FromRgb(0x7A, 0x8F, 0xA0));
+        private static readonly SolidColorBrush ErrorBrush  = new(Color.FromRgb(0xFF, 0x50, 0x50));
+        private static readonly SolidColorBrush WarnBrush   = new(Color.FromRgb(0xFF, 0xFF, 0x00));
+        private static readonly SolidColorBrush DebugBrush  = new(Color.FromRgb(0x80, 0x80, 0x80));
+        private static readonly SolidColorBrush NormalBrush = new(Color.FromRgb(0x00, 0xFF, 0x00));
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value is IReadOnlySet<string> set && parameter is string key)
-                return set.Contains(key) ? Changed : Unchanged;
-            return Unchanged;
+            if (value is not string line) return NormalBrush;
+            if (line.Contains("[ERROR]") || line.Contains("Error") || line.Contains("failed", StringComparison.OrdinalIgnoreCase))
+                return ErrorBrush;
+            if (line.Contains("[WARN]"))
+                return WarnBrush;
+            if (line.Contains("[DEBUG]"))
+                return DebugBrush;
+            return NormalBrush;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
     }
 
-    /// <summary>Returns red when error count > 0, accent purple otherwise.</summary>
+    /// <summary>Returns red when error count > 0, black otherwise.</summary>
     public class ErrorCountBrushConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             long count = value is long l ? l : 0;
             return count > 0
-                ? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44))
-                : new SolidColorBrush(Color.FromRgb(0xF1, 0x3C, 0xA3));
+                ? new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00))
+                : new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x00));
         }
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();
     }
 
-    /// <summary>Call-log outcome colouring: green = talked, amber = in progress,
+    /// <summary>Call-log outcome colouring: green = talked, navy = in progress,
     /// red = never connected (missed, busy, no ingame phone, MQTT offline).</summary>
     public class CallOutcomeBrushConverter : IValueConverter
     {
@@ -165,9 +151,9 @@ namespace VRPhoneGUI.Converters
             string outcome = value is string s ? s.ToLowerInvariant() : string.Empty;
             return outcome switch
             {
-                "answered" => new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)), // green
-                "ringing"  => new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x33)), // festival amber
-                _          => new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), // red
+                "answered" => new SolidColorBrush(Color.FromRgb(0x00, 0x80, 0x00)), // green
+                "ringing"  => new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x80)), // navy
+                _          => new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00)), // red
             };
         }
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
