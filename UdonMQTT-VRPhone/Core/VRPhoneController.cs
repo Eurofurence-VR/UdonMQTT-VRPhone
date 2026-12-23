@@ -1003,12 +1003,16 @@ namespace VRPhoneController
                 ScheduleAutoSeat();
                 WarnOnTopicMismatch(phone);
 
-                // Send reset to synchronize state with the newly matched phone
-                EmitEvent(new VRPhoneEvent
-                {
-                    EventName = "reset",
-                    Number = "_"
-                });
+                // Synchronize the newly matched phone: it shows the running call, or is reset when there is none.
+                var running = _runningCall;
+                if (running != null)
+                    try { OnStatusEvent?.Invoke(running); } catch (Exception ex) { Console.WriteLine($"OnStatusEvent handler error: {ex.Message}"); }
+                else
+                    EmitEvent(new VRPhoneEvent
+                    {
+                        EventName = "reset",
+                        Number = "_"
+                    });
             }
 
             if (config.RequireDiscoveredPhone)
@@ -1273,6 +1277,9 @@ namespace VRPhoneController
             });
         }
 
+        // The last state of the running call, sent again to a phone that is matched during it.
+        private VRPhoneEvent? _runningCall;
+
         private void EmitEvent(VRPhoneEvent ev)
         {
             try
@@ -1287,6 +1294,7 @@ namespace VRPhoneController
                     if (ev.EventName != "dtmf" && ev.EventName != "sipmsg" && !resetInCall)
                     {
                         string state = ev.EventName == "reset" ? "idle" : ev.EventName;
+                        _runningCall = state is "dialing" or "ringing" or "incoming" or "incall" ? ev : null;
                         PhoneStatus.CallState = state;
                         PrometheusMetricsNet.SetCallState(state);
                         RecordCallHistory(ev);
