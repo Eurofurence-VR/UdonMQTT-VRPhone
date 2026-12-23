@@ -33,7 +33,7 @@ namespace VRPhoneController
             try
             {
                 var reader = new AudioFileReader(filePath) { Volume = Clamp01(volume) };
-                var wo = new WaveOutEvent { DeviceNumber = _deviceNumber };
+                var wo = new WaveOut { DeviceNumber = _deviceNumber };
                 wo.Init(reader);
 
                 int id = Interlocked.Increment(ref _nextOneShotId);
@@ -73,7 +73,7 @@ namespace VRPhoneController
                     var reader = new AudioFileReader(filePath) { Volume = Clamp01(volume) };
                     var loop = new LoopStream(reader);
 
-                    var wo = new WaveOutEvent { DeviceNumber = _deviceNumber };
+                    var wo = new WaveOut { DeviceNumber = _deviceNumber };
                     wo.Init(loop);
 
                     _loopReader = reader;

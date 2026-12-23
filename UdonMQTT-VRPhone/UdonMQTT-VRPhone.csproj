@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.17763</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.17763</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- needed for NAudio / WASAPI -->
     <UseWindowsForms>true</UseWindowsForms>
@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Suppress nullable warnings from verbatim-copied Core/ files -->
     <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8625;CS8765</NoWarn>
-    <Version>0.8.1</Version>
+    <Version>0.9.0</Version>
     <AssemblyName>UdonMQTT-VRPhone</AssemblyName>
     <RootNamespace>VRPhoneGUI</RootNamespace>
     <StartupObject>VRPhoneGUI.App</StartupObject>
@@ -19,13 +19,10 @@
 
   <ItemGroup>
     <PackageReference Include="MQTTnet"                  Version="5.0.1.1416" />
-    <PackageReference Include="NAudio"                   Version="2.2.1" />
+    <PackageReference Include="NAudio"                   Version="3.4.0" />
     <PackageReference Include="prometheus-net"           Version="8.2.1" />
     <PackageReference Include="SIPSorcery"               Version="10.0.23" />
-    <PackageReference Include="SIPSorceryMedia.Windows"  Version="8.0.14" />
-    <!-- SIPSorceryMedia.Windows 8.0.14, the last version for .NET 8, loads version 9 or newer of this one;
-         SIPSorcery alone brings version 8 and the audio of a call would fail to start. -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="SIPSorceryMedia.Windows"  Version="10.0.23" />
   </ItemGroup>
 
   <ItemGroup>

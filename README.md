@@ -30,7 +30,7 @@ The application provides:
 ## Requirements
 
 - Windows 10/11
-- [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (Desktop)
+- [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (Desktop)
 - An accessible MQTT broker (same one used by your UdonMQTT world)
 - A SIP server or PBX (e.g. FreePBX, Asterisk, a hosted VoIP provider)
 
@@ -200,7 +200,7 @@ cd UdonMQTT-VRPhone
 dotnet build
 ```
 
-Requires the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). The project targets `net8.0-windows` (WPF).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The project targets `net10.0-windows` (WPF).
 
 To build the two release files (portable ZIP and installer) into `out\release`:
 
@@ -235,10 +235,7 @@ UdonMQTT-VRPhone/
 
 ## License
 
-The code of this repository is under the MIT License, see [LICENSE](LICENSE). The libraries in the download have licenses of their own, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Two of them restrict the use of the application as a whole:
-
-- **SIPSorcery** (SIP and voice) does not permit use, modification or distribution inside Israel and the Occupied Territories.
-- **SIPSorceryMedia.Windows** (audio devices) has the same restriction. Its package names BSD-3-Clause, but the license file in its source repository also demands non-commercial use.
+The code of this repository is under the MIT License, see [LICENSE](LICENSE). The libraries in the download have licenses of their own, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). One of them restricts the use of the application as a whole: **SIPSorcery** (SIP and voice) does not permit use, modification or distribution inside Israel and the Occupied Territories.
 
 The icons in `tools/win95` and the picture on the Status tab made from them are Microsoft's artwork and not covered by the MIT License.
 

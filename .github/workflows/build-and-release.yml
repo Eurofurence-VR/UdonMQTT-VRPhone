@@ -3,7 +3,7 @@
 # steps that would never run. The Forgejo twin (.forgejo/workflows, v3) covers
 # git.ott-labs.de, where the v4 artifact backend is unsupported. The job-level
 # server_url guards make this file a no-op if Forgejo scans .github/workflows.
-name: Build & Release UdonMQTT-VRPhone (.NET 8 framework-dependent)
+name: Build & Release UdonMQTT-VRPhone (.NET 10 framework-dependent)
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            10.0.x
 
       - name: Cache NuGet packages
         uses: actions/cache@v4

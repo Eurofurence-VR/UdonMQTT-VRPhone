@@ -1,16 +1,15 @@
 using NAudio.CoreAudioApi;
-using NAudio.CoreAudioApi.Interfaces;
 
 namespace VRPhoneController
 {
     /// <summary>
-    /// Monitors system audio device topology changes via COM IMMNotificationClient.
+    /// Monitors system audio device topology changes via the Core Audio device notifications.
     /// Debounces rapid changes (USB flicker, driver restart) into a single callback.
     /// </summary>
     internal sealed class AudioDeviceMonitor : IDisposable
     {
         private readonly MMDeviceEnumerator _enumerator;
-        private readonly NotificationClient _client;
+        private readonly MMDeviceNotificationClient _client;
         private readonly System.Threading.Timer _debounceTimer;
         private readonly int _debounceMs;
         private readonly object _lock = new();
@@ -26,10 +25,14 @@ namespace VRPhoneController
         {
             _debounceMs = debounceMs;
             _enumerator = new MMDeviceEnumerator();
-            _client = new NotificationClient(this);
-            _enumerator.RegisterEndpointNotificationCallback(_client);
-
             _debounceTimer = new System.Threading.Timer(_ => FireDebounced(), null, Timeout.Infinite, Timeout.Infinite);
+
+            // Property changes are left out: they say nothing about which devices exist.
+            _client = _enumerator.CreateNotificationClient(false);
+            _client.DeviceStateChanged += (_, _) => ScheduleCheck();
+            _client.DeviceAdded += (_, _) => ScheduleCheck();
+            _client.DeviceRemoved += (_, _) => ScheduleCheck();
+            _client.DefaultDeviceChanged += (_, _) => ScheduleCheck();
         }
 
         /// <summary>
@@ -78,21 +81,9 @@ namespace VRPhoneController
         public void Dispose()
         {
             lock (_lock) { _disposed = true; }
+            try { _client.Dispose(); } catch { }
             _debounceTimer.Dispose();
-            try { _enumerator.UnregisterEndpointNotificationCallback(_client); } catch { }
             _enumerator.Dispose();
-        }
-
-        private sealed class NotificationClient : IMMNotificationClient
-        {
-            private readonly AudioDeviceMonitor _owner;
-            public NotificationClient(AudioDeviceMonitor owner) => _owner = owner;
-
-            public void OnDeviceStateChanged(string deviceId, DeviceState newState) => _owner.ScheduleCheck();
-            public void OnDeviceAdded(string pwstrDeviceId) => _owner.ScheduleCheck();
-            public void OnDeviceRemoved(string deviceId) => _owner.ScheduleCheck();
-            public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) => _owner.ScheduleCheck();
-            public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { /* ignore property-only changes */ }
         }
     }
 }

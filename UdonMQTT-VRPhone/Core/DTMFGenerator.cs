@@ -18,7 +18,7 @@ namespace VRPhoneController
 
         private readonly object _lock = new object();
 
-        private WaveOutEvent? _output;
+        private WaveOut? _output;
         private BufferedWaveProvider? _buffer;
         private System.Threading.Timer? _idleTimer;
         private bool _disposed;
@@ -84,17 +84,17 @@ namespace VRPhoneController
             {
                 var fmt = new WaveFormat(sampleRate, 16, channels);
 
-                _buffer = new BufferedWaveProvider(fmt)
+                _buffer = new BufferedWaveProvider(fmt, TimeSpan.FromSeconds(2))
                 {
                     DiscardOnBufferOverflow = true,
-                    BufferDuration = TimeSpan.FromSeconds(2),
                     ReadFully = true
                 };
 
-                _output = new WaveOutEvent
+                _output = new WaveOut
                 {
                     DeviceNumber = _deviceIndex,
-                    DesiredLatency = 80
+                    BufferMilliseconds = 40,
+                    NumberOfBuffers = 2
                 };
 
                 _output.Init(_buffer);

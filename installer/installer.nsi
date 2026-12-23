@@ -26,7 +26,7 @@ SetCompressor /SOLID lzma
 !define DATA_DIR   "$LOCALAPPDATA\VRPhoneCTRL"
 !define ARP        "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 !define URL        "https://github.com/Eurofurence-VR/UdonMQTT-VRPhone"
-!define DOTNET_URL "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe"
+!define DOTNET_URL "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"
 
 ; Client area in pixels, with the proportions of a Windows 95 wizard: picture on the left,
 ; page to the right of it, line, buttons.
@@ -242,10 +242,10 @@ Function un.onGUIInit
   Call un.WindowInit
 FunctionEnd
 
-; $HasDotNet = 1 when a .NET 8 Desktop Runtime (x64) is installed.
+; $HasDotNet = 1 when a .NET 10 Desktop Runtime (x64) is installed.
 Function FindDotNet
   StrCpy $HasDotNet 0
-  FindFirst $0 $1 "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\8.*"
+  FindFirst $0 $1 "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\10.*"
   ${If} $1 != ""
     StrCpy $HasDotNet 1
   ${EndIf}
@@ -263,7 +263,7 @@ Function WelcomePage
   ${NSD_CreateLabel} 0 68 276 42 "If the VRPhone Controller is running, close it before you continue. Existing settings and logs are kept."
   Pop $1
   ${If} $HasDotNet == 0
-    ${NSD_CreateLabel} 0 114 276 56 "The .NET 8 Desktop Runtime was not found on this computer. The program needs it to run."
+    ${NSD_CreateLabel} 0 114 276 56 "The .NET 10 Desktop Runtime was not found on this computer. The program needs it to run."
     Pop $1
   ${EndIf}
   ${NSD_CreateLabel} 0 212 276 14 "To continue, click Next."
@@ -343,9 +343,9 @@ Function FinishPage
     ${NSD_Check} $RunBox
   ${Else}
     StrCpy $RunBox 0
-    ${NSD_CreateLabel} 0 72 276 42 "The program needs the .NET 8 Desktop Runtime (x64), which was not found on this computer. Install it before you start the program."
+    ${NSD_CreateLabel} 0 72 276 42 "The program needs the .NET 10 Desktop Runtime (x64), which was not found on this computer. Install it before you start the program."
     Pop $1
-    ${NSD_CreateButton} 0 124 150 23 "&Download .NET 8..."
+    ${NSD_CreateButton} 0 124 150 23 "&Download .NET 10..."
     Pop $1
     ${NSD_OnClick} $1 GetDotNet
   ${EndIf}

@@ -3,18 +3,16 @@ THIRD-PARTY NOTICES OF UDONMQTT-VRPHONE
 UdonMQTT-VRPhone itself is under the MIT License, see LICENSE. It contains the libraries below, each under its own
 license. The numbers in brackets refer to the license texts in the second part of this file.
 
-Two of these licenses are more than plain open source licenses, and they apply to the application as distributed:
-- SIPSorcery and SIPSorceryMedia.Abstractions do not permit use, modification or distribution inside Israel and the
-  Occupied Territories [9].
-- SIPSorceryMedia.Windows has the same restriction. Its NuGet package names BSD-3-Clause, but the license file of its
-  source repository also demands non-commercial use and sharing under the same terms [10].
+One of these licenses is more than a plain open source license, and it applies to the application as distributed:
+- SIPSorcery, SIPSorceryMedia.Abstractions and SIPSorceryMedia.Windows do not permit use, modification or
+  distribution inside Israel and the Occupied Territories [9].
 
 LIBRARIES
 =========
 
 Microsoft.Windows.SDK.NET.Ref
   Files:     Microsoft.Windows.SDK.NET.dll, WinRT.Runtime.dll
-  License:   MIT (WinRT.Runtime), Windows SDK license (Microsoft.Windows.SDK.NET) [12]
+  License:   MIT (WinRT.Runtime), Windows SDK license (Microsoft.Windows.SDK.NET) [11]
   Copyright: Copyright (c) Microsoft Corporation
   The Windows SDK license is at https://aka.ms/WinSDKLicenseURL
 
@@ -58,7 +56,7 @@ Microsoft.Extensions.DependencyInjection 3.1.0
   License:   Apache-2.0 [4]
   Copyright: Copyright (c) Microsoft Corporation, .NET Foundation
 
-Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16
+Microsoft.Extensions.DependencyInjection.Abstractions 10.0.11
   Files:     Microsoft.Extensions.DependencyInjection.Abstractions.dll
   License:   MIT [3]
   Copyright: Copyright (c) .NET Foundation and Contributors
@@ -73,7 +71,7 @@ Microsoft.Extensions.Logging 3.1.0
   License:   Apache-2.0 [4]
   Copyright: Copyright (c) Microsoft Corporation, .NET Foundation
 
-Microsoft.Extensions.Logging.Abstractions 10.0.16
+Microsoft.Extensions.Logging.Abstractions 10.0.11
   Files:     Microsoft.Extensions.Logging.Abstractions.dll
   License:   MIT [3]
   Copyright: Copyright (c) .NET Foundation and Contributors
@@ -98,37 +96,27 @@ MQTTnet 5.0.1.1416
   License:   MIT [1]
   Copyright: Copyright (c) .NET Foundation and Contributors
 
-NAudio 2.2.1
+NAudio 3.4.0
   Files:     NAudio.dll
   License:   MIT [8]
   Copyright: Copyright 2020 Mark Heath
 
-NAudio.Asio 2.2.1
-  Files:     NAudio.Asio.dll
-  License:   MIT [8]
-  Copyright: Copyright 2020 Mark Heath
-
-NAudio.Core 2.2.1
+NAudio.Core 3.4.0
   Files:     NAudio.Core.dll
   License:   MIT [8]
   Copyright: Copyright 2020 Mark Heath
 
-NAudio.Midi 2.2.1
+NAudio.Midi 3.4.0
   Files:     NAudio.Midi.dll
   License:   MIT [8]
   Copyright: Copyright 2020 Mark Heath
 
-NAudio.Wasapi 2.2.1
+NAudio.Wasapi 3.4.0
   Files:     NAudio.Wasapi.dll
   License:   MIT [8]
   Copyright: Copyright 2020 Mark Heath
 
-NAudio.WinForms 2.2.1
-  Files:     NAudio.WinForms.dll
-  License:   MIT [8]
-  Copyright: Copyright 2020 Mark Heath
-
-NAudio.WinMM 2.2.1
+NAudio.WinMM 3.4.0
   Files:     NAudio.WinMM.dll
   License:   MIT [8]
   Copyright: Copyright 2020 Mark Heath
@@ -145,7 +133,7 @@ SIPSorcery 10.0.23
 
 SIPSorcery.WebSocketSharp 0.0.1
   Files:     websocket-sharp.dll
-  License:   MIT [11]
+  License:   MIT [10]
   Copyright: Copyright (c) 2010-2019 sta.blockhead
 
 SIPSorceryMedia.Abstractions 10.0.23
@@ -153,18 +141,19 @@ SIPSorceryMedia.Abstractions 10.0.23
   License:   BSD-3-Clause with an additional use restriction [9]
   Copyright: Copyright (c) 2006-2026 Aaron Clauson
 
-SIPSorceryMedia.Windows 8.0.14
+SIPSorceryMedia.Windows 10.0.23
   Files:     SIPSorceryMedia.Windows.dll
-  License:   BSD-3-Clause with an additional restriction [10]
-  Copyright: Copyright (c) 2020-2025 Aaron Clauson
+  License:   BSD-3-Clause with an additional use restriction [9]
+  Copyright: Copyright (c) 2006-2026 Aaron Clauson
 
-System.Diagnostics.DiagnosticSource 10.0.16
-  Files:     System.Diagnostics.DiagnosticSource.dll
+System.Numerics.Tensors 9.0.0
+  Files:     System.Numerics.Tensors.dll
   License:   MIT [3]
   Copyright: Copyright (c) .NET Foundation and Contributors
 
 The libraries contain third-party code themselves. Its notices are in the folder "licenses":
-- dotnet-THIRD-PARTY-NOTICES.txt: the .NET libraries of version 10.0.16
+- dotnet-THIRD-PARTY-NOTICES.txt: the .NET libraries of version 10
+- dotnet-9-THIRD-PARTY-NOTICES.txt: System.Numerics.Tensors
 - aspnetcore-THIRD-PARTY-NOTICES.txt: Microsoft.Extensions.ObjectPool
 - CommunityToolkit-ThirdPartyNotices.txt: CommunityToolkit.HighPerformance
 
@@ -561,7 +550,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 --------------------------------------------------------------------------------------------------------------
-[9] SIPSorcery and SIPSorceryMedia.Abstractions - BSD 3-Clause License with an additional use restriction
+[9] SIPSorcery and SIPSorceryMedia - BSD 3-Clause License with an additional use restriction
 --------------------------------------------------------------------------------------------------------------
 
 # License
@@ -599,45 +588,7 @@ In any instance where the BSD 3-Clause License conflicts with the above restrict
 
 
 --------------------------------------------------------------------------------------------------------------
-[10] SIPSorceryMedia.Windows - BSD 3-Clause License with an additional restriction
---------------------------------------------------------------------------------------------------------------
-
-# License
-
-## 1. BSD 3-Clause "New" or "Revised" License
-
-Copyright (c) 2020–2025 Aaron Clauson
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-3. Neither the name “SIP Sorcery,” nor “Aaron Clauson,” nor the names of any contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
----
-
-## 2. Additional Restriction: Boycott, Divestment, Sanctions (BDS) – Attribution-NonCommercial-ShareAlike
-
-**Boycott Divestment Sanctions – Attribution-NonCommercial-ShareAlike (BDS BY-NC-SA)**
-
-This software **must not be used** to further the Apartheid policies of Israel. Use, modification, or distribution **inside** Israel and the Occupied Territories is strictly forbidden until the demands of the Boycott, Divestment and Sanctions movement have been met:
-
-* Israel has ended the occupation and colonization of all Arab lands occupied in 1967 and dismantled the Wall;
-* Arab-Palestinian citizens of Israel have been granted full equality; and
-* Palestinian refugees have obtained the right to return to their homes and properties as stipulated in UN Resolution 194.
-
-For all other geographic regions **outside** of Israel and the Occupied Territories, use, modification, and distribution are permitted under the terms of the **BSD 3-Clause "New" or "Revised" License** above (Section 1), provided that any future use, modification, or distribution carries the above BDS restriction and abides by the ShareAlike and NonCommercial principles.
-
-This restriction is **not** intended to limit the rights of Israelis or any other people residing outside of Israel and the Occupied Territories.
-
-In any instance where the BSD 3-Clause License conflicts with the above restriction, the above restriction shall be interpreted as superior, and all other non-conflicting provisions of the BSD 3-Clause license shall remain in effect.
-
-
---------------------------------------------------------------------------------------------------------------
-[11] websocket-sharp - MIT License
+[10] websocket-sharp - MIT License
 --------------------------------------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -664,7 +615,7 @@ THE SOFTWARE.
 
 
 --------------------------------------------------------------------------------------------------------------
-[12] C#/WinRT - MIT License
+[11] C#/WinRT - MIT License
 --------------------------------------------------------------------------------------------------------------
 
     MIT License
