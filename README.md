@@ -235,4 +235,11 @@ UdonMQTT-VRPhone/
 
 ## License
 
-See [LICENSE](LICENSE) for details.
+The code of this repository is under the MIT License, see [LICENSE](LICENSE). The libraries in the download have licenses of their own, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Two of them restrict the use of the application as a whole:
+
+- **SIPSorcery** (SIP and voice) does not permit use, modification or distribution inside Israel and the Occupied Territories.
+- **SIPSorceryMedia.Windows** (audio devices) has the same restriction. Its package names BSD-3-Clause, but the license file in its source repository also demands non-commercial use.
+
+The icons in `tools/win95` and the picture on the Status tab made from them are Microsoft's artwork and not covered by the MIT License.
+
+The release build stops when a library or its version is missing from THIRD-PARTY-NOTICES.txt.
