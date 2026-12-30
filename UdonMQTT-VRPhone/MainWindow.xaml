@@ -556,7 +556,7 @@
                                              Text="{Binding PlayerName, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Display name used for discovery matching"/>
 
-                                    <WrapPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5">
+                                    <WrapPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,0,0,-6">
                                         <CheckBox Content="Enable Debug Mode (verbose console output)"
                                                   IsChecked="{Binding DebugMode}"
                                                   Margin="0,0,20,6"/>
@@ -647,7 +647,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="6"/>
+                                        <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
@@ -658,14 +658,18 @@
                                               x:Name="PlaybackDeviceCombo"
                                               ItemsSource="{Binding PlaybackDeviceOptions}"
                                               SelectedItem="{Binding AudioPlaybackDevice, Mode=TwoWay}"
-                                              ToolTip="Select a playback device, or leave on (default) to use the Windows default."/>
+                                              ToolTip="The phone plays the caller's voice, the ring sounds and the keypad tones here. With a virtual cable, VRChat uses the other end of the cable as its microphone. (default) is the Windows default device."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,2,0,6" TextTrimming="CharacterEllipsis"
+                                               Text="To VRChat: what VRChat hears"/>
 
                                     <Label Grid.Row="0" Grid.Column="3" Content="Recording Device" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="4"
                                               x:Name="RecordingDeviceCombo"
                                               ItemsSource="{Binding RecordingDeviceOptions}"
                                               SelectedItem="{Binding AudioRecordingDevice, Mode=TwoWay}"
-                                              ToolTip="Select a recording device, or leave on (default) to use the Windows default."/>
+                                              ToolTip="The phone records the sound of VRChat here and sends it to the caller. With a virtual cable, VRChat plays its sound into the other end of the cable. (default) is the Windows default device."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="4" Margin="0,2,0,6" TextTrimming="CharacterEllipsis"
+                                               Text="From VRChat: what the caller hears"/>
 
                                     <Label Grid.Row="2" Grid.Column="0" Content="Ringing File" VerticalAlignment="Center"/>
                                     <Grid Grid.Row="2" Grid.Column="1">

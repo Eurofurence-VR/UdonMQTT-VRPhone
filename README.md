@@ -93,7 +93,7 @@ While the service is running, **Save** applies hot-reloadable settings immediate
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, player name, debug mode, auto-start on launch, log mirroring to MQTT, require a matched ingame phone, seat the ingame phone when it connects |
 | **SIP** | SIP server, domain, username, password, display name, local bind address, local port |
-| **Audio** | Playback device, recording device, ringing sound file, ringtone file, hangup sound file, volume |
+| **Audio** | Playback device (to VRChat), recording device (from VRChat), ringing sound file, ringtone file, hangup sound file, volume |
 | **Monitoring** | Metrics host, metrics port |
 | **Conference** | Enable, conference room, invite extension |
 | **Phonebook** | HTTP host, HTTP port of the phonebook server |
@@ -121,7 +121,12 @@ Discovery is presence-only: the in-world prop periodically announces itself on `
 
 ## Audio
 
-VRPhone uses WASAPI (via NAudio) for low-latency full-duplex audio. Devices are selected by name in the Settings tab; leaving either field blank selects the Windows default device.
+VRPhone uses WASAPI (via NAudio) for low-latency full-duplex audio. Devices are selected by name in the Settings tab; leaving either on `(default)` selects the Windows default device.
+
+| Device | Direction | With a virtual cable |
+|---|---|---|
+| Playback | **To VRChat**: what VRChat hears (caller, ring sounds, keypad tones) | VRChat uses the other end of the cable as its microphone |
+| Recording | **From VRChat**: what the caller hears | VRChat plays its sound into the other end of the cable |
 
 Three optional notification sounds can be configured:
 
@@ -187,8 +192,8 @@ Defaults written on first run:
 | `SipPassword` | _(empty)_ | SIP account password |
 | `SipLocalAddress` | `0.0.0.0` | Local IP for SIP socket binding (`0.0.0.0` = all interfaces) |
 | `SipLocalPort` | `0` | Local SIP listen port (`0` = OS-chosen) |
-| `AudioPlaybackDevice` | _(empty)_ | Playback device name (empty = Windows default) |
-| `AudioRecordingDevice` | _(empty)_ | Recording device name (empty = Windows default) |
+| `AudioPlaybackDevice` | _(empty)_ | Playback device name, to VRChat (empty = Windows default) |
+| `AudioRecordingDevice` | _(empty)_ | Recording device name, from VRChat (empty = Windows default) |
 | `RingingFile` | _(empty)_ | Sound file played while outgoing call rings (loops) |
 | `RingtoneFile` | _(empty)_ | Sound file played for incoming calls (loops) |
 | `HangupFile` | _(empty)_ | Sound file played when call ends (one-shot) |
