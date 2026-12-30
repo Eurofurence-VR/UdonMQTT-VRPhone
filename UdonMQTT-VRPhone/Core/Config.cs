@@ -50,6 +50,7 @@ namespace VRPhoneController
         public int PrometheusMetricsPort { get; set; }
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
+        public bool CheckForUpdates { get; set; } = true;            // ask GitHub for a newer release at launch and once a day
         public bool LogsToMqtt { get; set; }             // mirror console logs to "<baseTopic>/logs"
 
         // ---- Conference (ConfBridge via FreePBX)
@@ -77,7 +78,7 @@ namespace VRPhoneController
         /// <summary>Settings that only affect the GUI application itself, never the running service.</summary>
         public static readonly HashSet<string> GuiOnlyProperties = new()
         {
-            nameof(AutoStartOnLaunch),
+            nameof(AutoStartOnLaunch), nameof(CheckForUpdates),
         };
 
         public Config Clone()
@@ -144,6 +145,7 @@ namespace VRPhoneController
                 // ---- Debug
                 DebugMode = false,
                 AutoStartOnLaunch = false,
+                CheckForUpdates = true,
                 LogsToMqtt = false,
 
                 // ---- Conference
@@ -385,6 +387,7 @@ namespace VRPhoneController
             TryRead(root, "PrometheusMetricsPort", e => config.PrometheusMetricsPort = e.GetInt32());
             TryRead(root, "DebugMode", e => config.DebugMode = e.GetBoolean());
             TryRead(root, "AutoStartOnLaunch", e => config.AutoStartOnLaunch = e.GetBoolean());
+            TryRead(root, "CheckForUpdates", e => config.CheckForUpdates = e.GetBoolean());
             TryRead(root, "LogsToMqtt", e => config.LogsToMqtt = e.GetBoolean());
             TryRead(root, "ConferenceEnabled", e => config.ConferenceEnabled = e.GetBoolean());
             TryRead(root, "ConferenceRoom", e => config.ConferenceRoom = e.GetString() ?? config.ConferenceRoom);

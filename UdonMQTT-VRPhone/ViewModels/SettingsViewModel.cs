@@ -244,6 +244,11 @@ namespace VRPhoneGUI.ViewModels
             get => _config.AutoStartOnLaunch;
             set { _config.AutoStartOnLaunch = value; OnPropertyChanged(); Dirty(); }
         }
+        public bool CheckForUpdates
+        {
+            get => _config.CheckForUpdates;
+            set { _config.CheckForUpdates = value; OnPropertyChanged(); Dirty(); }
+        }
 
         // ── Available audio device lists ──────────────────────────────────────
         public List<string> PlaybackDeviceOptions  { get; } = new();

@@ -11,6 +11,7 @@ namespace VRPhoneGUI.ViewModels
         public SettingsViewModel  Settings  { get; }
         public StatusViewModel    Status    { get; }
         public PhonebookViewModel Phonebook { get; }
+        public UpdateViewModel    Update    { get; }
 
         // ── Service control ───────────────────────────────────────────────────
         private bool _isRunning;
@@ -48,6 +49,12 @@ namespace VRPhoneGUI.ViewModels
             Status = new StatusViewModel(() => IsRunning, _service.SeatPhone);
 
             Phonebook = new PhonebookViewModel(_configService);
+
+            Update = new UpdateViewModel(() => Settings.CheckForUpdates);
+            Settings.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsViewModel.CheckForUpdates)) Update.OnSettingChanged();
+            };
 
             _service.LogLine += line => Status.AddLogLine(line);
 
@@ -99,6 +106,7 @@ namespace VRPhoneGUI.ViewModels
         {
             _service.Dispose();
             Status.Dispose();
+            Update.Dispose();
         }
     }
 }

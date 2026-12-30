@@ -24,6 +24,7 @@ The application provides:
 - **Settings editor** for all configuration options (no manual JSON editing)
 - **Persistent console log** with timestamps, auto-scroll, and log rotation
 - **Prometheus metrics** endpoint for real-time observability
+- **Update check** that reports a new version on GitHub (can be turned off)
 
 ---
 
@@ -96,10 +97,17 @@ While the service is running, **Save** applies hot-reloadable settings immediate
 | **Monitoring** | Metrics host, metrics port |
 | **Conference** | Enable, conference room, invite extension |
 | **Phonebook** | HTTP host, HTTP port of the phonebook server |
+| **Updates** | Daily update check, **Check Now** button |
 
 ![VRPhone Controller Settings tab](docs/images/vrphone-settings.png)
 
 **Reset Defaults** restores all fields to built-in defaults without saving. **Reload from Disk** discards unsaved edits and reloads from disk.
+
+### Updates
+
+The app asks GitHub for its latest release when it starts and once a day after that. When there is a newer version, the top of the window shows it with a **Download...** button that opens the release page. Nothing is downloaded or installed by itself: stop the service, close the window and run the new installer or unpack the new ZIP.
+
+To turn the check off, clear **Check for updates every day** in the settings and click **Save**, or start the app with `--check-for-updates false`. **Check Now** works in both cases. The request goes to `api.github.com` and carries nothing but the name and version of the app.
 
 ---
 
@@ -189,6 +197,7 @@ Defaults written on first run:
 | `PrometheusMetricsPort` | `9185` | Metrics port |
 | `DebugMode` | `false` | Enable verbose debug output |
 | `AutoStartOnLaunch` | `false` | Start service automatically on app launch |
+| `CheckForUpdates` | `true` | Ask GitHub for a newer version when the app starts and once a day |
 
 ---
 
@@ -223,8 +232,8 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 UdonMQTT-VRPhone/
 ├── Core/               # VRPhone engine (SIP, MQTT, audio, phone discovery, Prometheus)
-├── Services/           # Service lifecycle, config I/O, metrics reading, console capture, audio levels, tray icon
-├── ViewModels/         # MVVM view models (Main, Status, Phonebook, Settings)
+├── Services/           # Service lifecycle, config I/O, metrics reading, console capture, audio levels, tray icon, update check
+├── ViewModels/         # MVVM view models (Main, Status, Phonebook, Settings, Update)
 ├── Controls/           # Classic 3D borders, level meter, icons read from Windows files
 ├── Converters/         # WPF value converters (bool → color/visibility, call result → color, uptime)
 ├── MainWindow.xaml     # Three-tab UI (Status, Phonebook, Settings)
