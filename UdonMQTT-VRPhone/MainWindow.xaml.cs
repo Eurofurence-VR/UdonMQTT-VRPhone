@@ -27,13 +27,14 @@ namespace VRPhoneGUI
             MqttPasswordBox.PasswordChanged += MqttPasswordBox_PasswordChanged;
             SipPasswordBox.PasswordChanged  += SipPasswordBox_PasswordChanged;
 
-            // Pull PasswordBox values back from VM when settings are reloaded or reset
+            // Pull PasswordBox values back from VM when settings are reloaded or reset. Setting a box
+            // raises PasswordChanged even for the same text, so both directions only pass on a different value.
             _vm.Settings.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(_vm.Settings.Password))
+                if (e.PropertyName == nameof(_vm.Settings.Password) && MqttPasswordBox.Password != _vm.Settings.Password)
                     MqttPasswordBox.Password = _vm.Settings.Password;
 
-                if (e.PropertyName == nameof(_vm.Settings.SipPassword))
+                if (e.PropertyName == nameof(_vm.Settings.SipPassword) && SipPasswordBox.Password != _vm.Settings.SipPassword)
                     SipPasswordBox.Password = _vm.Settings.SipPassword;
             };
 
@@ -74,12 +75,14 @@ namespace VRPhoneGUI
 
         private void MqttPasswordBox_PasswordChanged(object _, RoutedEventArgs __)
         {
-            _vm.Settings.Password = MqttPasswordBox.Password;
+            if (_vm.Settings.Password != MqttPasswordBox.Password)
+                _vm.Settings.Password = MqttPasswordBox.Password;
         }
 
         private void SipPasswordBox_PasswordChanged(object _, RoutedEventArgs __)
         {
-            _vm.Settings.SipPassword = SipPasswordBox.Password;
+            if (_vm.Settings.SipPassword != SipPasswordBox.Password)
+                _vm.Settings.SipPassword = SipPasswordBox.Password;
         }
 
         private void BrowseRingingFile_Click(object sender, RoutedEventArgs e)
